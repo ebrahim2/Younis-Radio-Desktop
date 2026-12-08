@@ -1,7 +1,9 @@
 ﻿@echo off
 chcp 65001 >nul
-echo جاري بناء برنامج يونس راديو لسطح المكتب (EXE)...
-dotnet publish YounisRadioDesktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./Release-EXE
-echo.
-echo انتهى البناء! ستجد ملف YounisRadioDesktop.exe داخل مجلد Release-EXE
+echo جاري بناء يونس راديو v5.0 لسطح المكتب...
+dotnet publish YounisRadioDesktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./publish
+if exist "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" (
+  "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+  echo تم إنشاء ملف التسطيب: installer-out\Younis-Radio-Setup-v5.0.exe
+)
 pause

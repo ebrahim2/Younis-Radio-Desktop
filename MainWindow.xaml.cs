@@ -1,33 +1,94 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
+using Microsoft.Win32;
 
 namespace YounisRadioDesktop
 {
+    public class FavoriteStationDto
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Emoji { get; set; } = "📻";
+    }
+
     public class RadioStateDto
     {
         public string Name { get; set; } = "يونس راديو";
         public string Status { get; set; } = "جاهز للتشغيل";
         public bool IsPlaying { get; set; }
         public bool Muted { get; set; }
+        public int Volume { get; set; } = 80;
         public string Emoji { get; set; } = "🕌";
         public int Tasbih { get; set; }
+        public int TasbihCount { get; set; }
+        public int TasbihTarget { get; set; } = 33;
+        public string TasbihPhrase { get; set; } = "سبحان الله";
+        public string NextPrayerName { get; set; } = "";
+        public string NextPrayerShort { get; set; } = "";
+        public string NextPrayerFull { get; set; } = "";
+        public string AmbientMode { get; set; } = "off";
+        public string SleepRemaining { get; set; } = "";
+        public bool IsRecording { get; set; }
+        public string RecordDuration { get; set; } = "";
+        public List<FavoriteStationDto> Favorites { get; set; } = new();
     }
 
     public partial class MainWindow : Window
     {
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+        private const int WM_HOTKEY = 0x0312;
+        private const uint MOD_ALT = 0x0001;
+        private const uint MOD_CONTROL = 0x0002;
+        private const uint MOD_NOREPEAT = 0x4000;
+
+        private const int HK_TOGGLE = 9001;
+        private const int HK_VOL_UP = 9002;
+        private const int HK_VOL_DOWN = 9003;
+        private const int HK_NEXT = 9004;
+        private const int HK_PREV = 9005;
+
+        private const uint VK_SPACE = 0x20;
+        private const uint VK_LEFT = 0x25;
+        private const uint VK_UP = 0x26;
+        private const uint VK_RIGHT = 0x27;
+        private const uint VK_DOWN = 0x28;
+
         private IslandWindow? _island;
         private bool _forceClose;
         private bool _webReady;
+        private IntPtr _hwnd = IntPtr.Zero;
+        private HwndSource? _hwndSource;
+        private readonly DispatcherTimer _callMonitorTimer;
+        private bool _micWasActive;
+        private bool _smartAutoPauseEnabled = true;
 
         public MainWindow()
         {
             InitializeComponent();
             Loaded += MainWindow_Loaded;
+            SourceInitialized += MainWindow_SourceInitialized;
             Closing += MainWindow_Closing;
+
+            SystemEvents.SessionSwitch += SystemEvents_SessionSwitch;
+
+            _callMonitorTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            _callMonitorTimer.Tick += CallMonitorTimer_Tick;
+            _callMonitorTimer.Start();
         }
 
         public void AttachIsland(IslandWindow island)
@@ -35,17 +96,133 @@ namespace YounisRadioDesktop
             _island = island;
         }
 
+        public void SetSmartAutoPause(bool enabled)
+        {
+            _smartAutoPauseEnabled = enabled;
+        }
+
         public void ForceClose()
         {
             _forceClose = true;
+            _callMonitorTimer.Stop();
+            SystemEvents.SessionSwitch -= SystemEvents_SessionSwitch;
+            UnregisterAllHotkeys();
             Close();
+        }
+
+        private void MainWindow_SourceInitialized(object? sender, EventArgs e)
+        {
+            _hwnd = new WindowInteropHelper(this).Handle;
+            _hwndSource = HwndSource.FromHwnd(_hwnd);
+            _hwndSource?.AddHook(WndProc);
+            RegisterAllHotkeys();
+        }
+
+        private void RegisterAllHotkeys()
+        {
+            if (_hwnd == IntPtr.Zero) return;
+            uint mods = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
+            RegisterHotKey(_hwnd, HK_TOGGLE, mods, VK_SPACE);
+            RegisterHotKey(_hwnd, HK_VOL_UP, mods, VK_UP);
+            RegisterHotKey(_hwnd, HK_VOL_DOWN, mods, VK_DOWN);
+            RegisterHotKey(_hwnd, HK_NEXT, mods, VK_LEFT);
+            RegisterHotKey(_hwnd, HK_PREV, mods, VK_RIGHT);
+        }
+
+        private void UnregisterAllHotkeys()
+        {
+            if (_hwnd == IntPtr.Zero) return;
+            try
+            {
+                UnregisterHotKey(_hwnd, HK_TOGGLE);
+                UnregisterHotKey(_hwnd, HK_VOL_UP);
+                UnregisterHotKey(_hwnd, HK_VOL_DOWN);
+                UnregisterHotKey(_hwnd, HK_NEXT);
+                UnregisterHotKey(_hwnd, HK_PREV);
+                _hwndSource?.RemoveHook(WndProc);
+            }
+            catch { }
+        }
+
+        private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg == WM_HOTKEY)
+            {
+                int id = wParam.ToInt32();
+                if (id == HK_TOGGLE) { SendHostCommand("toggle"); handled = true; }
+                else if (id == HK_VOL_UP) { SendHostCommand("volUp"); handled = true; }
+                else if (id == HK_VOL_DOWN) { SendHostCommand("volDown"); handled = true; }
+                else if (id == HK_NEXT) { SendHostCommand("next"); handled = true; }
+                else if (id == HK_PREV) { SendHostCommand("prev"); handled = true; }
+            }
+            return IntPtr.Zero;
+        }
+
+        private void SystemEvents_SessionSwitch(object sender, SessionSwitchEventArgs e)
+        {
+            if (!_smartAutoPauseEnabled) return;
+            if (e.Reason == SessionSwitchReason.SessionLock)
+            {
+                Dispatcher.Invoke(() => SendHostCommand("pauseForSystem", "🔒 توقف تلقائياً لقفل الشاشة"));
+            }
+            else if (e.Reason == SessionSwitchReason.SessionUnlock)
+            {
+                Dispatcher.Invoke(() => SendHostCommand("resumeFromSystem"));
+            }
+        }
+
+        private void CallMonitorTimer_Tick(object? sender, EventArgs e)
+        {
+            if (!_smartAutoPauseEnabled) return;
+            bool micInUse = IsMicrophoneInUseByCallApp();
+            if (micInUse && !_micWasActive)
+            {
+                _micWasActive = true;
+                SendHostCommand("pauseForSystem", "📞 توقف تلقائياً لوجود مكالمة نشطة");
+            }
+            else if (!micInUse && _micWasActive)
+            {
+                _micWasActive = false;
+                SendHostCommand("resumeFromSystem");
+            }
+        }
+
+        private static bool IsMicrophoneInUseByCallApp()
+        {
+            try
+            {
+                const string basePath = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
+                if (CheckMicKeyActive(basePath)) return true;
+                if (CheckMicKeyActive(basePath + @"\NonPackaged")) return true;
+            }
+            catch { }
+            return false;
+        }
+
+        private static bool CheckMicKeyActive(string subKeyPath)
+        {
+            using var root = Registry.CurrentUser.OpenSubKey(subKeyPath, false);
+            if (root == null) return false;
+            foreach (string name in root.GetSubKeyNames())
+            {
+                if (name.Equals("NonPackaged", StringComparison.OrdinalIgnoreCase)) continue;
+                if (name.Contains("YounisRadio", StringComparison.OrdinalIgnoreCase)) continue;
+                using var appKey = root.OpenSubKey(name, false);
+                if (appKey == null) continue;
+                object? startObj = appKey.GetValue("LastUsedTimeStart");
+                object? stopObj = appKey.GetValue("LastUsedTimeStop");
+                if (startObj is long startVal && startVal > 0 && stopObj is long stopVal && stopVal == 0)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private void MainWindow_Closing(object? sender, CancelEventArgs e)
         {
             if (!_forceClose)
             {
-                // Minimize/hide to tray so Radio keeps playing seamlessly with the Floating Edge Island!
                 e.Cancel = true;
                 Hide();
             }
@@ -69,7 +246,6 @@ namespace YounisRadioDesktop
                 core.Settings.IsStatusBarEnabled = false;
                 core.Settings.AreDefaultContextMenusEnabled = true;
 
-                // Auto-grant Geolocation & Notifications inside our own trusted app
                 core.PermissionRequested += (_, args) =>
                 {
                     if (args.PermissionKind == CoreWebView2PermissionKind.Geolocation ||
@@ -97,6 +273,7 @@ namespace YounisRadioDesktop
                 }
 
                 _webReady = true;
+                _ = CheckForGitHubUpdateAsync();
             }
             catch (Exception ex)
             {
@@ -109,14 +286,43 @@ namespace YounisRadioDesktop
             }
         }
 
+        private async Task CheckForGitHubUpdateAsync()
+        {
+            try
+            {
+                await Task.Delay(5000);
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("YounisRadioDesktop/5.0");
+                var resp = await http.GetAsync("https://api.github.com/repos/ebrahim2/Younis-Radio-Desktop/releases/latest");
+                if (!resp.IsSuccessStatusCode) return;
+
+                string json = await resp.Content.ReadAsStringAsync();
+                using var doc = JsonDocument.Parse(json);
+                var root = doc.RootElement;
+                string tag = root.TryGetProperty("tag_name", out var t) ? (t.GetString() ?? "") : "";
+                string htmlUrl = root.TryGetProperty("html_url", out var u) ? (u.GetString() ?? "") : "";
+
+                if (!string.IsNullOrWhiteSpace(tag) &&
+                    !string.Equals(tag.Trim(), App.AppVersionTag, StringComparison.OrdinalIgnoreCase) &&
+                    string.Compare(tag.Trim(), App.AppVersionTag, StringComparison.OrdinalIgnoreCase) > 0 &&
+                    !string.IsNullOrWhiteSpace(htmlUrl))
+                {
+                    Dispatcher.Invoke(() => _island?.NotifyUpdateAvailable(tag.Trim(), htmlUrl));
+                }
+            }
+            catch { }
+        }
+
         private void Core_WebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
         {
             try
             {
                 using var doc = JsonDocument.Parse(e.WebMessageAsJson);
                 var root = doc.RootElement;
-                if (root.TryGetProperty("type", out var tProp) && tProp.GetString() == "state" &&
-                    root.TryGetProperty("payload", out var p))
+                if (!root.TryGetProperty("type", out var tProp)) return;
+                string msgType = tProp.GetString() ?? "";
+
+                if (msgType == "state" && root.TryGetProperty("payload", out var p))
                 {
                     var dto = new RadioStateDto
                     {
@@ -124,21 +330,55 @@ namespace YounisRadioDesktop
                         Status = p.TryGetProperty("status", out var s) ? (s.GetString() ?? "") : "",
                         IsPlaying = p.TryGetProperty("isPlaying", out var ip) && ip.GetBoolean(),
                         Muted = p.TryGetProperty("muted", out var m) && m.GetBoolean(),
+                        Volume = p.TryGetProperty("volume", out var v) ? v.GetInt32() : 80,
                         Emoji = p.TryGetProperty("emoji", out var em) ? (em.GetString() ?? "🕌") : "🕌",
-                        Tasbih = p.TryGetProperty("tasbih", out var tb) ? tb.GetInt32() : 0
+                        Tasbih = p.TryGetProperty("tasbih", out var tb) ? tb.GetInt32() : 0,
+                        TasbihCount = p.TryGetProperty("tasbihCount", out var tc) ? tc.GetInt32() : 0,
+                        TasbihTarget = p.TryGetProperty("tasbihTarget", out var tt) ? tt.GetInt32() : 33,
+                        TasbihPhrase = p.TryGetProperty("tasbihPhrase", out var tp) ? (tp.GetString() ?? "سبحان الله") : "سبحان الله",
+                        NextPrayerName = p.TryGetProperty("nextPrayerName", out var pn) ? (pn.GetString() ?? "") : "",
+                        NextPrayerShort = p.TryGetProperty("nextPrayerShort", out var ps) ? (ps.GetString() ?? "") : "",
+                        NextPrayerFull = p.TryGetProperty("nextPrayerFull", out var pf) ? (pf.GetString() ?? "") : "",
+                        AmbientMode = p.TryGetProperty("ambientMode", out var am) ? (am.GetString() ?? "off") : "off",
+                        SleepRemaining = p.TryGetProperty("sleepRemaining", out var sr) ? (sr.GetString() ?? "") : "",
+                        IsRecording = p.TryGetProperty("isRecording", out var ir) && ir.GetBoolean(),
+                        RecordDuration = p.TryGetProperty("recordDuration", out var rd) ? (rd.GetString() ?? "") : ""
                     };
+
+                    if (p.TryGetProperty("favoritesList", out var fl) && fl.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in fl.EnumerateArray())
+                        {
+                            dto.Favorites.Add(new FavoriteStationDto
+                            {
+                                Id = item.TryGetProperty("id", out var fi) ? (fi.GetString() ?? "") : "",
+                                Name = item.TryGetProperty("name", out var fn) ? (fn.GetString() ?? "") : "",
+                                Emoji = item.TryGetProperty("emoji", out var fe) ? (fe.GetString() ?? "📻") : "📻"
+                            });
+                        }
+                    }
+
                     Dispatcher.Invoke(() => _island?.ApplyLiveState(dto));
+                }
+                else if (msgType == "prayerAlert" && root.TryGetProperty("payload", out var pa))
+                {
+                    string kind = pa.TryGetProperty("kind", out var k) ? (k.GetString() ?? "adhan") : "adhan";
+                    string pName = pa.TryGetProperty("prayerName", out var pn) ? (pn.GetString() ?? "") : "";
+                    string msg = pa.TryGetProperty("message", out var pm) ? (pm.GetString() ?? "") : "";
+                    Dispatcher.Invoke(() => _island?.ShowPrayerAlertCard(kind, pName, msg));
                 }
             }
             catch { }
         }
 
-        public void SendHostCommand(string cmd)
+        public void SendHostCommand(string cmd, object? value = null)
         {
             if (!_webReady || RadioWebView.CoreWebView2 == null) return;
             try
             {
-                string json = JsonSerializer.Serialize(new { cmd });
+                string json = value == null
+                    ? JsonSerializer.Serialize(new { cmd })
+                    : JsonSerializer.Serialize(new { cmd, value });
                 RadioWebView.CoreWebView2.PostWebMessageAsJson(json);
             }
             catch { }

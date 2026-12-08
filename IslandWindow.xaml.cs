@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace YounisRadioDesktop
@@ -25,6 +26,7 @@ namespace YounisRadioDesktop
         public double GhostOpacity { get; set; } = 0.26;
         public int IntervalMin { get; set; } = 5;
         public double TopRatio { get; set; } = 0.45;
+        public bool SmartAutoPause { get; set; } = true;
         public int ReadToday { get; set; } = 0;
         public string ReadDay { get; set; } = DateTime.Now.ToString("yyyy-MM-dd");
     }
@@ -35,15 +37,40 @@ namespace YounisRadioDesktop
         private readonly List<ReminderItem> _reminders = new();
         private readonly Random _rand = new();
         private readonly int[] _intervals = { 1, 3, 5, 10, 15, 30 };
+        private readonly string[] _tasbihPhrases = {
+            "سبحان الله",
+            "الحمد لله",
+            "الله أكبر",
+            "لا إله إلا الله",
+            "أستغفر الله العظيم",
+            "اللهم صلّ على محمد"
+        };
         private readonly string _cfgPath;
         private IslandConfig _cfg = new();
 
-        private string _mode = "compact"; // compact | expanded | spiritual
-        private bool _settingsOpen;
+        private string _mode = "compact";
+        private string _activeDrawer = "none";
         private bool _forceClose;
         private bool _isPlaying;
         private bool _isMuted;
+        private int _volume = 80;
+        private bool _syncingVolFromWeb;
+        private bool _syncingChecks;
+
+        private int _tasbihToday;
         private int _tasbihCount;
+        private int _tasbihTarget = 33;
+        private string _tasbihPhrase = "سبحان الله";
+        private string _ambientMode = "off";
+        private string _sleepRemaining = "";
+        private bool _isRecording;
+        private string _recordDuration = "";
+        private List<FavoriteStationDto> _favorites = new();
+        private string _lastFavsSignature = "";
+
+        private bool _hasUpdateBanner;
+        private string _updateUrl = "";
+
         private int _lastSpIndex = -1;
         private ReminderItem? _currentSp;
 
@@ -69,6 +96,9 @@ namespace YounisRadioDesktop
             _cfgPath = Path.Combine(dataDir, "island-config.json");
 
             LoadConfigAndReminders();
+            UpdateVolumeUI();
+            UpdateTasbihUI();
+            UpdateFocusButtonsUI();
 
             _animTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
             _animTimer.Tick += (_, _) =>
@@ -86,10 +116,10 @@ namespace YounisRadioDesktop
                 CompactClock.Text = DateTime.Now.ToString("HH:mm");
                 if (_isPlaying && !_isMuted)
                 {
-                    EqBar1.Height = _rand.Next(4, 15);
-                    EqBar2.Height = _rand.Next(5, 15);
-                    EqBar3.Height = _rand.Next(4, 15);
-                    EqBar4.Height = _rand.Next(4, 15);
+                    EqBar1.Height = _rand.Next(4, 14);
+                    EqBar2.Height = _rand.Next(5, 14);
+                    EqBar3.Height = _rand.Next(4, 14);
+                    EqBar4.Height = _rand.Next(4, 14);
                 }
                 else
                 {
@@ -98,14 +128,13 @@ namespace YounisRadioDesktop
             };
             _eqTimer.Start();
 
-            _tuckTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1600) };
+            _tuckTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1900) };
             _tuckTimer.Tick += (_, _) =>
             {
                 _tuckTimer.Stop();
                 if (!IsMouseOver && _mode == "expanded")
                 {
-                    _settingsOpen = false;
-                    SettingsDrawer.Visibility = Visibility.Collapsed;
+                    SetDrawer("none", false);
                     SetMode("compact");
                 }
             };
@@ -138,10 +167,10 @@ namespace YounisRadioDesktop
                 else if (_mode == "spiritual") { _spHideTimer.Interval = TimeSpan.FromSeconds(5); _spHideTimer.Stop(); _spHideTimer.Start(); }
             };
             MouseLeftButtonDown += IslandWindow_MouseLeftButtonDown;
-            Closing += (_, e) => { if (!_forceClose) { e.Cancel = true; SetMode("compact"); } };
+            Closing += (_, e) => { if (!_forceClose) { e.Cancel = true; SetDrawer("none", false); SetMode("compact"); } };
 
             var wa = SystemParameters.WorkArea;
-            Left = _cfg.Dock == "right" ? wa.Right - 28 : wa.Left - 24;
+            Left = _cfg.Dock == "right" ? wa.Right - 30 : wa.Left - 28;
             Opacity = _cfg.GhostOpacity;
             SetMode("compact");
         }
@@ -173,6 +202,12 @@ namespace YounisRadioDesktop
             OpacityPctTxt.Text = $"{Math.Round(_cfg.GhostOpacity * 100)}%";
             BtnInterval.Content = $"⏱ ذِكر كل {_cfg.IntervalMin} د";
             BtnSwitchEdge.Content = _cfg.Dock == "right" ? "📌 يمين" : "📌 يسار";
+
+            _syncingChecks = true;
+            ChkStartWithWin.IsChecked = App.IsStartWithWindowsEnabled();
+            ChkSmartPause.IsChecked = _cfg.SmartAutoPause;
+            _syncingChecks = false;
+            _main.SetSmartAutoPause(_cfg.SmartAutoPause);
             UpdateStatsLabel();
 
             string remPath = Path.Combine(AppContext.BaseDirectory, "reminders.json");
@@ -187,6 +222,13 @@ namespace YounisRadioDesktop
             }
         }
 
+        public void SyncStartupCheckbox()
+        {
+            _syncingChecks = true;
+            ChkStartWithWin.IsChecked = App.IsStartWithWindowsEnabled();
+            _syncingChecks = false;
+        }
+
         private void SaveCfg()
         {
             try { File.WriteAllText(_cfgPath, JsonSerializer.Serialize(_cfg)); } catch { }
@@ -194,21 +236,177 @@ namespace YounisRadioDesktop
 
         private void UpdateStatsLabel()
         {
-            StatsLineTxt.Text = $"📿 {_tasbihCount}  •  📖 {_cfg.ReadToday}";
+            StatsLineTxt.Text = $"📿 {_tasbihToday}  •  📖 {_cfg.ReadToday}";
+        }
+
+        private void UpdateVolumeUI()
+        {
+            _syncingVolFromWeb = true;
+            VolSlider.Value = _isMuted ? 0 : _volume;
+            _syncingVolFromWeb = false;
+
+            int shownVol = _isMuted ? 0 : _volume;
+            VolPctTxt.Text = $"{shownVol}%";
+            string icon = (_isMuted || shownVol == 0) ? "🔇" : (shownVol < 45 ? "🔉" : "🔊");
+            BtnMute.Content = icon;
+            BtnVolMuteInner.Content = icon;
+        }
+
+        private void UpdateTasbihUI()
+        {
+            BtnTasbihPhrase.Content = $"📿 {_tasbihPhrase} ▾";
+            TasbihTodayTxt.Text = $"اليوم: {_tasbihToday}";
+            string targetTxt = _tasbihTarget > 0 ? $"{_tasbihCount} / {_tasbihTarget}" : $"{_tasbihCount}";
+            BtnTasbihTapMain.Content = $"اضغط للتسبيح  •  {targetTxt}";
+            UpdateStatsLabel();
+        }
+
+        private void UpdateFocusButtonsUI()
+        {
+            BtnAmbientQuick.Content = _ambientMode switch
+            {
+                "rain" => "🌧️ مطر",
+                "ocean" => "🌊 بحر",
+                "warm" => "🔥 دافئ",
+                _ => "🌧️ خلفية"
+            };
+            BtnAmbientQuick.BorderBrush = _ambientMode != "off"
+                ? new SolidColorBrush(Color.FromRgb(16, 185, 129))
+                : new SolidColorBrush(Color.FromRgb(42, 58, 84));
+
+            BtnSleepQuick.Content = string.IsNullOrWhiteSpace(_sleepRemaining)
+                ? "⏱️ نوم"
+                : $"⏱️ {_sleepRemaining}";
+            BtnSleepQuick.BorderBrush = !string.IsNullOrWhiteSpace(_sleepRemaining)
+                ? new SolidColorBrush(Color.FromRgb(245, 158, 11))
+                : new SolidColorBrush(Color.FromRgb(42, 58, 84));
+
+            BtnRecordQuick.Content = _isRecording
+                ? $"⏹ {_recordDuration}"
+                : "🔴 تسجيل";
+            BtnRecordQuick.Background = _isRecording
+                ? new SolidColorBrush(Color.FromRgb(127, 29, 29))
+                : new SolidColorBrush(Color.FromRgb(18, 28, 46));
+            BtnRecordQuick.BorderBrush = _isRecording
+                ? new SolidColorBrush(Color.FromRgb(239, 68, 68))
+                : new SolidColorBrush(Color.FromRgb(42, 58, 84));
+        }
+
+        private void RebuildFavoritesList()
+        {
+            FavoritesListPanel.Children.Clear();
+            if (_favorites.Count == 0)
+            {
+                FavoritesListPanel.Children.Add(new TextBlock
+                {
+                    Text = "أضف قنوات إلى المفضلة ⭐ للوصول السريع هنا",
+                    Foreground = Brushes.SlateGray,
+                    FontSize = 11.5,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Margin = new Thickness(0, 6, 0, 6)
+                });
+                return;
+            }
+
+            var style = (Style)FindResource("FavRowBtn");
+            foreach (var fav in _favorites)
+            {
+                var btn = new Button
+                {
+                    Content = $"{fav.Emoji}  {fav.Name}",
+                    Style = style,
+                    Tag = fav.Id
+                };
+                btn.Click += (s, _) =>
+                {
+                    if (s is Button b && b.Tag is string stId)
+                    {
+                        _main.SendHostCommand("playStationById", stId);
+                        SetDrawer("none");
+                    }
+                };
+                FavoritesListPanel.Children.Add(btn);
+            }
+        }
+
+        private void SetDrawer(string drawer, bool refreshLayout = true)
+        {
+            _activeDrawer = drawer;
+            FavoritesDrawer.Visibility = drawer == "favs" ? Visibility.Visible : Visibility.Collapsed;
+            VolumeDrawer.Visibility = drawer == "volume" ? Visibility.Visible : Visibility.Collapsed;
+            TasbihDrawer.Visibility = drawer == "tasbih" ? Visibility.Visible : Visibility.Collapsed;
+            SettingsDrawer.Visibility = drawer == "settings" ? Visibility.Visible : Visibility.Collapsed;
+            if (drawer == "favs") RebuildFavoritesList();
+            if (refreshLayout && _mode == "expanded") SetMode("expanded");
         }
 
         public void ApplyLiveState(RadioStateDto dto)
         {
             _isPlaying = dto.IsPlaying;
             _isMuted = dto.Muted;
-            _tasbihCount = dto.Tasbih;
+            _volume = Math.Max(0, Math.Min(100, dto.Volume));
+            _tasbihToday = dto.Tasbih;
+            _tasbihCount = dto.TasbihCount;
+            _tasbihTarget = dto.TasbihTarget;
+            if (!string.IsNullOrWhiteSpace(dto.TasbihPhrase)) _tasbihPhrase = dto.TasbihPhrase;
+
+            _ambientMode = dto.AmbientMode;
+            _sleepRemaining = dto.SleepRemaining;
+            _isRecording = dto.IsRecording;
+            _recordDuration = dto.RecordDuration;
+
             StationNameTxt.Text = dto.Name;
             StatusTxt.Text = string.IsNullOrWhiteSpace(dto.Status) ? "متزامن مع البرنامج 🟢" : dto.Status;
             ExpArtEmoji.Text = dto.Emoji;
             CompactEmoji.Text = dto.Emoji;
             BtnPlay.Content = dto.IsPlaying ? "⏸" : "▶";
-            BtnMute.Content = dto.Muted ? "🔇" : "🔊";
-            UpdateStatsLabel();
+
+            if (!string.IsNullOrWhiteSpace(dto.NextPrayerShort))
+            {
+                CompactPrayerTxt.Text = dto.NextPrayerShort;
+                FooterPrayerTxt.Text = $"🕌 {dto.NextPrayerShort}";
+            }
+
+            if (dto.Favorites.Count > 0)
+            {
+                string sig = string.Join("|", dto.Favorites.ConvertAll(x => x.Id));
+                if (sig != _lastFavsSignature)
+                {
+                    _lastFavsSignature = sig;
+                    _favorites = dto.Favorites;
+                    if (_activeDrawer == "favs") RebuildFavoritesList();
+                }
+            }
+
+            UpdateVolumeUI();
+            UpdateTasbihUI();
+            UpdateFocusButtonsUI();
+        }
+
+        public void NotifyUpdateAvailable(string newTag, string url)
+        {
+            _hasUpdateBanner = true;
+            _updateUrl = url;
+            UpdateBannerTxt.Text = $"🚀 تحديث جديد ({newTag}) متاح الآن!";
+            UpdateBanner.Visibility = Visibility.Visible;
+            if (_mode == "expanded") SetMode("expanded");
+        }
+
+        public void ShowPrayerAlertCard(string kind, string prayerName, string message)
+        {
+            _currentSp = null;
+            SpTagTxt.Text = kind == "pre" ? $"🕌 اقترب أذان {prayerName}" : $"🕌 حان موعد أذان {prayerName}";
+            SpRefTxt.Text = DateTime.Now.ToString("HH:mm");
+            SpBodyTxt.Text = string.IsNullOrWhiteSpace(message) ? $"حان الآن موعد أذان {prayerName}" : message;
+            BtnSpRead.Content = "✓ حسناً";
+            BtnSpNext.Visibility = Visibility.Collapsed;
+            BtnSpCopy.Visibility = Visibility.Collapsed;
+
+            _tuckTimer.Stop();
+            SetMode("spiritual");
+            _spHideTimer.Interval = TimeSpan.FromSeconds(18);
+            _spHideTimer.Stop();
+            _spHideTimer.Start();
         }
 
         private void SetMode(string newMode)
@@ -221,28 +419,37 @@ namespace YounisRadioDesktop
 
             if (newMode == "compact")
             {
-                Width = 54; Height = 112;
+                Width = 60; Height = 134;
                 _targetOpacity = _cfg.GhostOpacity;
                 if (_cfg.Dock == "right")
                 {
-                    _targetLeft = wa.Right - 28;
+                    _targetLeft = wa.Right - 32;
                     CompactPill.CornerRadius = new CornerRadius(18, 0, 0, 18);
                 }
                 else
                 {
-                    _targetLeft = wa.Left - 24;
+                    _targetLeft = wa.Left - 26;
                     CompactPill.CornerRadius = new CornerRadius(0, 18, 18, 0);
                 }
             }
             else if (newMode == "expanded")
             {
-                Width = 376; Height = _settingsOpen ? 264 : 192;
+                Width = 392;
+                int baseH = _hasUpdateBanner ? 268 : 226;
+                Height = _activeDrawer switch
+                {
+                    "favs" => baseH + 158,
+                    "volume" => baseH + 58,
+                    "tasbih" => baseH + 98,
+                    "settings" => baseH + 148,
+                    _ => baseH
+                };
                 _targetOpacity = 0.98;
                 _targetLeft = _cfg.Dock == "right" ? wa.Right - Width - 10 : wa.Left + 10;
             }
             else
             {
-                Width = 398; Height = 216;
+                Width = 402; Height = 218;
                 _targetOpacity = 0.98;
                 _targetLeft = _cfg.Dock == "right" ? wa.Right - Width - 10 : wa.Left + 10;
             }
@@ -292,6 +499,9 @@ namespace YounisRadioDesktop
             SpTagTxt.Text = $"{_currentSp.icon} {_currentSp.tag}";
             SpRefTxt.Text = _currentSp.@ref;
             SpBodyTxt.Text = _currentSp.text;
+            BtnSpRead.Content = "✓ قرأتها (ثواب)";
+            BtnSpNext.Visibility = Visibility.Visible;
+            BtnSpCopy.Visibility = Visibility.Visible;
 
             _tuckTimer.Stop();
             SetMode("spiritual");
@@ -300,23 +510,78 @@ namespace YounisRadioDesktop
             _spHideTimer.Start();
         }
 
-        private void BtnTuckNow_Click(object sender, RoutedEventArgs e) { _settingsOpen = false; SettingsDrawer.Visibility = Visibility.Collapsed; SetMode("compact"); }
+        private void ApplyVolumeLocallyAndSend(int newVol)
+        {
+            _volume = Math.Max(0, Math.Min(100, newVol));
+            _isMuted = _volume == 0;
+            UpdateVolumeUI();
+            _main.SendHostCommand("setVolume", _volume);
+        }
+
+        private void TitleArea_Click(object sender, MouseButtonEventArgs e) => SetDrawer(_activeDrawer == "favs" ? "none" : "favs");
+        private void BtnFavsQuick_Click(object sender, RoutedEventArgs e) => SetDrawer(_activeDrawer == "favs" ? "none" : "favs");
+        private void BtnAmbientQuick_Click(object sender, RoutedEventArgs e) => _main.SendHostCommand("setAmbient");
+        private void BtnSleepQuick_Click(object sender, RoutedEventArgs e) => _main.SendHostCommand("cycleSleep");
+        private void BtnRecordQuick_Click(object sender, RoutedEventArgs e) => _main.SendHostCommand("toggleRecord");
+
+        private void BtnTuckNow_Click(object sender, RoutedEventArgs e) { SetDrawer("none", false); SetMode("compact"); }
         private void BtnPlay_Click(object sender, RoutedEventArgs e) => _main.SendHostCommand("toggle");
         private void BtnPrev_Click(object sender, RoutedEventArgs e) => _main.SendHostCommand("prev");
         private void BtnNext_Click(object sender, RoutedEventArgs e) => _main.SendHostCommand("next");
-        private void BtnMute_Click(object sender, RoutedEventArgs e) => _main.SendHostCommand("mute");
-        private void BtnTasbih_Click(object sender, RoutedEventArgs e) => _main.SendHostCommand("tasbih");
         private void BtnShowZikr_Click(object sender, RoutedEventArgs e) => ShowSpiritualCard(true);
         private void BtnOpenMain_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).ShowMainWindow();
         private void BtnSwitchEdge_Click(object sender, RoutedEventArgs e) => ToggleDockEdge();
 
-        private void BtnToggleSettings_Click(object sender, RoutedEventArgs e)
+        private void BtnDownloadUpdate_Click(object sender, RoutedEventArgs e)
         {
-            _settingsOpen = !_settingsOpen;
-            SettingsDrawer.Visibility = _settingsOpen ? Visibility.Visible : Visibility.Collapsed;
-            SetMode("expanded");
+            if (!string.IsNullOrWhiteSpace(_updateUrl))
+            {
+                try { Process.Start(new ProcessStartInfo(_updateUrl) { UseShellExecute = true }); } catch { }
+            }
         }
 
+        private void BtnVolumeToggle_Click(object sender, RoutedEventArgs e) => SetDrawer(_activeDrawer == "volume" ? "none" : "volume");
+        private void BtnMuteRightClick(object sender, MouseButtonEventArgs e) => _main.SendHostCommand("mute");
+        private void BtnVolMuteInner_Click(object sender, RoutedEventArgs e) => _main.SendHostCommand("mute");
+        private void BtnVolDown_Click(object sender, RoutedEventArgs e) => ApplyVolumeLocallyAndSend(_volume - 10);
+        private void BtnVolUp_Click(object sender, RoutedEventArgs e) => ApplyVolumeLocallyAndSend(_volume + 10);
+        private void VolSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (!IsLoaded || _syncingVolFromWeb) return;
+            ApplyVolumeLocallyAndSend((int)Math.Round(e.NewValue));
+        }
+        private void VolumeArea_MouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            int delta = e.Delta > 0 ? 5 : -5;
+            ApplyVolumeLocallyAndSend(_volume + delta);
+            e.Handled = true;
+        }
+
+        private void BtnTasbih_Click(object sender, RoutedEventArgs e) => SetDrawer(_activeDrawer == "tasbih" ? "none" : "tasbih");
+        private void BtnTasbihTapMain_Click(object sender, RoutedEventArgs e)
+        {
+            _tasbihToday++;
+            _tasbihCount++;
+            if (_tasbihTarget > 0 && _tasbihCount >= _tasbihTarget) _tasbihCount = 0;
+            UpdateTasbihUI();
+            _main.SendHostCommand("tasbih");
+        }
+        private void BtnTasbihPhrase_Click(object sender, RoutedEventArgs e)
+        {
+            int idx = Array.IndexOf(_tasbihPhrases, _tasbihPhrase);
+            _tasbihPhrase = _tasbihPhrases[(idx + 1) % _tasbihPhrases.Length];
+            _tasbihCount = 0;
+            UpdateTasbihUI();
+            _main.SendHostCommand("tasbihPhrase", _tasbihPhrase);
+        }
+        private void BtnTasbihReset_Click(object sender, RoutedEventArgs e)
+        {
+            _tasbihCount = 0;
+            UpdateTasbihUI();
+            _main.SendHostCommand("tasbihReset");
+        }
+
+        private void BtnToggleSettings_Click(object sender, RoutedEventArgs e) => SetDrawer(_activeDrawer == "settings" ? "none" : "settings");
         private void OpacitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (!IsLoaded) return;
@@ -324,7 +589,19 @@ namespace YounisRadioDesktop
             OpacityPctTxt.Text = $"{Math.Round(e.NewValue)}%";
             SaveCfg();
         }
-
+        private void ChkStartWithWin_Changed(object sender, RoutedEventArgs e)
+        {
+            if (!IsLoaded || _syncingChecks) return;
+            App.SetStartWithWindows(ChkStartWithWin.IsChecked == true);
+            ((App)Application.Current).SyncTrayStartupCheck();
+        }
+        private void ChkSmartPause_Changed(object sender, RoutedEventArgs e)
+        {
+            if (!IsLoaded || _syncingChecks) return;
+            _cfg.SmartAutoPause = ChkSmartPause.IsChecked == true;
+            _main.SetSmartAutoPause(_cfg.SmartAutoPause);
+            SaveCfg();
+        }
         private void BtnInterval_Click(object sender, RoutedEventArgs e)
         {
             int cur = Array.IndexOf(_intervals, _cfg.IntervalMin);
@@ -336,15 +613,16 @@ namespace YounisRadioDesktop
 
         private void BtnSpRead_Click(object sender, RoutedEventArgs e)
         {
-            _cfg.ReadToday++;
-            UpdateStatsLabel();
-            SaveCfg();
+            if (_currentSp != null)
+            {
+                _cfg.ReadToday++;
+                UpdateStatsLabel();
+                SaveCfg();
+            }
             _spHideTimer.Stop();
             SetMode("compact");
         }
-
         private void BtnSpNext_Click(object sender, RoutedEventArgs e) => ShowSpiritualCard(true);
-
         private void BtnSpCopy_Click(object sender, RoutedEventArgs e)
         {
             if (_currentSp != null)
@@ -352,7 +630,6 @@ namespace YounisRadioDesktop
                 try { Clipboard.SetText($"{_currentSp.text} [{_currentSp.@ref}]"); } catch { }
             }
         }
-
         private void BtnSpClose_Click(object sender, RoutedEventArgs e) { _spHideTimer.Stop(); SetMode("compact"); }
     }
 }

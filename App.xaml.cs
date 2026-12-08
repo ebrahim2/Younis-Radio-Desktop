@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Threading;
 using System.Windows;
+using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 using Drawing = System.Drawing;
 
@@ -9,21 +10,33 @@ namespace YounisRadioDesktop
 {
     public partial class App : Application
     {
+        public const string AppVersionTag = "v5.0";
+        private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        private const string RunValueName = "YounisRadioDesktop";
+
         private Mutex? _mutex;
         private MainWindow? _mainWindow;
         private IslandWindow? _islandWindow;
         private Forms.NotifyIcon? _trayIcon;
+        private Forms.ToolStripMenuItem? _startupMenuItem;
         private bool _exiting;
 
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
 
-            _mutex = new Mutex(true, "Global\\YounisRadioDesktopExeV45", out bool createdNew);
+            _mutex = new Mutex(true, "Global\\YounisRadioDesktopExeV50", out bool createdNew);
             if (!createdNew)
             {
                 Shutdown();
                 return;
+            }
+
+            bool startMinimized = false;
+            foreach (string arg in e.Args)
+            {
+                if (string.Equals(arg, "--minimized", StringComparison.OrdinalIgnoreCase))
+                    startMinimized = true;
             }
 
             _mainWindow = new MainWindow();
@@ -33,14 +46,70 @@ namespace YounisRadioDesktop
             SetupTrayIcon();
 
             _islandWindow.Show();
-            _mainWindow.Show();
+            if (!startMinimized)
+            {
+                _mainWindow.Show();
+            }
+            else
+            {
+                _mainWindow.ShowInTaskbar = false;
+                _mainWindow.Opacity = 0;
+                _mainWindow.Show();
+                _mainWindow.Hide();
+                _mainWindow.Opacity = 1;
+                _mainWindow.ShowInTaskbar = true;
+            }
+        }
+
+        public static bool IsStartWithWindowsEnabled()
+        {
+            try
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, false);
+                return key?.GetValue(RunValueName) != null;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static bool SetStartWithWindows(bool enable)
+        {
+            try
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, true);
+                if (key == null) return false;
+                if (enable)
+                {
+                    string exePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "YounisRadioDesktop.exe");
+                    key.SetValue(RunValueName, $"\"{exePath}\" --minimized");
+                }
+                else
+                {
+                    key.DeleteValue(RunValueName, false);
+                }
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public void SyncTrayStartupCheck()
+        {
+            if (_startupMenuItem != null)
+            {
+                _startupMenuItem.Checked = IsStartWithWindowsEnabled();
+            }
         }
 
         private void SetupTrayIcon()
         {
             _trayIcon = new Forms.NotifyIcon
             {
-                Text = "يونس راديو v4.5 — الجزيرة العائمة الشفافة",
+                Text = "يونس راديو v5.0 — الجزيرة العائمة الشفافة",
                 Visible = true
             };
 
@@ -57,9 +126,22 @@ namespace YounisRadioDesktop
 
             var menu = new Forms.ContextMenuStrip();
             menu.Items.Add("📻 فتح نافذة الراديو الكاملة", null, (_, _) => ShowMainWindow());
-            menu.Items.Add("▶ تشغيل / إيقاف", null, (_, _) => _mainWindow?.SendHostCommand("toggle"));
+            menu.Items.Add("▶ تشغيل / إيقاف (Ctrl+Alt+Space)", null, (_, _) => _mainWindow?.SendHostCommand("toggle"));
             menu.Items.Add("✨ عرض آية أو دعاء الآن", null, (_, _) => _islandWindow?.ShowSpiritualNow());
             menu.Items.Add("⇄ نقل الجزيرة (يمين / يسار)", null, (_, _) => _islandWindow?.ToggleDockEdge());
+
+            _startupMenuItem = new Forms.ToolStripMenuItem("🚀 التشغيل التلقائي مع الويندوز")
+            {
+                CheckOnClick = true,
+                Checked = IsStartWithWindowsEnabled()
+            };
+            _startupMenuItem.Click += (_, _) =>
+            {
+                SetStartWithWindows(_startupMenuItem.Checked);
+                _islandWindow?.SyncStartupCheckbox();
+            };
+            menu.Items.Add(_startupMenuItem);
+
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add("❌ إغلاق يونس راديو بالكامل", null, (_, _) => ExitApp());
 
@@ -70,6 +152,8 @@ namespace YounisRadioDesktop
         public void ShowMainWindow()
         {
             if (_mainWindow == null) return;
+            _mainWindow.ShowInTaskbar = true;
+            _mainWindow.Opacity = 1;
             _mainWindow.Show();
             if (_mainWindow.WindowState == WindowState.Minimized)
                 _mainWindow.WindowState = WindowState.Normal;

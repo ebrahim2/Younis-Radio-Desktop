@@ -9,9 +9,9 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
     <AssemblyName>YounisRadioDesktop</AssemblyName>
     <RootNamespace>YounisRadioDesktop</RootNamespace>
-    <Version>4.5.0</Version>
-    <Product>يونس راديو — Younis Radio Desktop</Product>
-    <Description>يونس راديو لسطح المكتب مع الجزيرة العائمة الشفافة فوق جميع البرامج</Description>
+    <Version>5.0.0</Version>
+    <Product>يونس راديو — Younis Radio Desktop v5.0</Product>
+    <Description>يونس راديو لسطح المكتب مع الجزيرة الزجاجية العائمة الشفافة فوق جميع البرامج</Description>
   </PropertyGroup>
 
   <ItemGroup>
