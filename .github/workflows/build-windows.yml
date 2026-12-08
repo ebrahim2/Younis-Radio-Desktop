@@ -1,4 +1,4 @@
-name: Build Younis Radio Windows EXE
+name: Build Younis Radio Windows Setup & Portable (v5.0)
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-exe:
+  build-windows:
     runs-on: windows-latest
     permissions:
       contents: write
@@ -24,13 +24,28 @@ jobs:
         run: |
           dotnet publish YounisRadioDesktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./publish
 
-      - name: Package Portable ZIP
+      - name: Build Professional Windows Installer (Inno Setup)
         shell: pwsh
         run: |
-          Compress-Archive -Path ./publish/* -DestinationPath ./Younis-Radio-Windows-v4.5-x64.zip -Force
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc installer.iss
 
-      - name: Upload Build Artifact
+      - name: Package Portable ZIP Backup
+        shell: pwsh
+        run: |
+          Compress-Archive -Path ./publish/* -DestinationPath ./Younis-Radio-Windows-v5.0-Portable.zip -Force
+
+      - name: Upload Setup Installer Artifact (Recommended)
         uses: actions/upload-artifact@v4
         with:
-          name: Younis-Radio-Windows-v4.5-EXE
-          path: ./Younis-Radio-Windows-v4.5-x64.zip
+          name: Younis-Radio-Setup-v5.0-Installer
+          path: ./installer-out/Younis-Radio-Setup-v5.0.exe
+
+      - name: Upload Portable ZIP Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Younis-Radio-Windows-v5.0-Portable
+          path: ./Younis-Radio-Windows-v5.0-Portable.zip
