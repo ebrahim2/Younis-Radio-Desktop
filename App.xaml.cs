@@ -10,7 +10,7 @@ namespace YounisRadioDesktop
 {
     public partial class App : Application
     {
-        public const string AppVersionTag = "v6.0";
+        public const string AppVersionTag = "v7.0";
         private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string RunValueName = "YounisRadioDesktop";
 
@@ -25,7 +25,7 @@ namespace YounisRadioDesktop
         {
             base.OnStartup(e);
 
-            _mutex = new Mutex(true, "Global\\YounisRadioDesktopExeV60", out bool createdNew);
+            _mutex = new Mutex(true, "Global\\YounisRadioDesktopExeV70", out bool createdNew);
             if (!createdNew)
             {
                 Shutdown();
@@ -109,7 +109,7 @@ namespace YounisRadioDesktop
         {
             _trayIcon = new Forms.NotifyIcon
             {
-                Text = "يونس راديو v6.0 — الجزيرة العائمة الشفافة",
+                Text = "يونس راديو v7.0 — الجزيرة العائمة الشفافة",
                 Visible = true
             };
 
