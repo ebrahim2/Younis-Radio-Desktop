@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Net.Http;
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -70,6 +73,32 @@ namespace YounisRadioDesktop
 
         private bool _hasUpdateBanner;
         private string _updateUrl = "";
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+        private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        private const uint SWP_NOMOVE = 0x0002;
+        private const uint SWP_NOSIZE = 0x0001;
+        private const uint SWP_NOACTIVATE = 0x0010;
+
+        private string _updateDirectExeUrl = "";
+        private bool _downloadingUpdate;
+        private readonly DispatcherTimer _topMostTimer;
+
+        private void EnforceAlwaysOnTopOverFolders()
+        {
+            try
+            {
+                Topmost = true;
+                var hwnd = new WindowInteropHelper(this).Handle;
+                if (hwnd != IntPtr.Zero)
+                {
+                    SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                }
+            }
+            catch { }
+        }
+
 
         private int _lastSpIndex = -1;
         private ReminderItem? _currentSp;
@@ -172,6 +201,12 @@ namespace YounisRadioDesktop
             var wa = SystemParameters.WorkArea;
             Left = _cfg.Dock == "right" ? wa.Right - 30 : wa.Left - 28;
             Opacity = _cfg.GhostOpacity;
+            _topMostTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            _topMostTimer.Tick += (_, _) => EnforceAlwaysOnTopOverFolders();
+            _topMostTimer.Start();
+            SourceInitialized += (_, _) => EnforceAlwaysOnTopOverFolders();
+            Deactivated += (_, _) => EnforceAlwaysOnTopOverFolders();
+
             SetMode("compact");
         }
 
@@ -181,6 +216,7 @@ namespace YounisRadioDesktop
             _animTimer.Stop();
             _eqTimer.Stop();
             _spScheduleTimer.Stop();
+            _topMostTimer.Stop();
             Close();
         }
 
@@ -383,10 +419,11 @@ namespace YounisRadioDesktop
             UpdateFocusButtonsUI();
         }
 
-        public void NotifyUpdateAvailable(string newTag, string url)
+        public void NotifyUpdateAvailable(string newTag, string url, string directExeUrl = "")
         {
             _hasUpdateBanner = true;
             _updateUrl = url;
+            _updateDirectExeUrl = directExeUrl;
             UpdateBannerTxt.Text = $"🚀 تحديث جديد ({newTag}) متاح الآن!";
             UpdateBanner.Visibility = Visibility.Visible;
             if (_mode == "expanded") SetMode("expanded");
@@ -532,8 +569,30 @@ namespace YounisRadioDesktop
         private void BtnOpenMain_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).ShowMainWindow();
         private void BtnSwitchEdge_Click(object sender, RoutedEventArgs e) => ToggleDockEdge();
 
-        private void BtnDownloadUpdate_Click(object sender, RoutedEventArgs e)
+        private async void BtnDownloadUpdate_Click(object sender, RoutedEventArgs e)
         {
+            if (_downloadingUpdate) return;
+            if (!string.IsNullOrWhiteSpace(_updateDirectExeUrl))
+            {
+                _downloadingUpdate = true;
+                BtnDownloadUpdate.Content = "⏳ جاري التحميل...";
+                try
+                {
+                    string tempExe = Path.Combine(Path.GetTempPath(), "Younis-Radio-Setup-Update.exe");
+                    using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(4) };
+                    http.DefaultRequestHeaders.UserAgent.ParseAdd("YounisRadioDesktop/6.0");
+                    byte[] bytes = await http.GetByteArrayAsync(_updateDirectExeUrl);
+                    await File.WriteAllBytesAsync(tempExe, bytes);
+                    Process.Start(new ProcessStartInfo(tempExe) { Arguments = "/SILENT", UseShellExecute = true });
+                    ((App)Application.Current).ExitApp();
+                    return;
+                }
+                catch
+                {
+                    _downloadingUpdate = false;
+                    BtnDownloadUpdate.Content = "تحديث الآن";
+                }
+            }
             if (!string.IsNullOrWhiteSpace(_updateUrl))
             {
                 try { Process.Start(new ProcessStartInfo(_updateUrl) { UseShellExecute = true }); } catch { }

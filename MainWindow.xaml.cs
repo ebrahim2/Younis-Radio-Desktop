@@ -61,14 +61,17 @@ namespace YounisRadioDesktop
         private const int HK_VOL_DOWN = 9003;
         private const int HK_NEXT = 9004;
         private const int HK_PREV = 9005;
+        private const int HK_SEARCH = 9006;
 
         private const uint VK_SPACE = 0x20;
         private const uint VK_LEFT = 0x25;
         private const uint VK_UP = 0x26;
         private const uint VK_RIGHT = 0x27;
         private const uint VK_DOWN = 0x28;
+        private const uint VK_K = 0x4B;
 
         private IslandWindow? _island;
+        private QuickSearchWindow? _quickSearch;
         private bool _forceClose;
         private bool _webReady;
         private IntPtr _hwnd = IntPtr.Zero;
@@ -94,6 +97,14 @@ namespace YounisRadioDesktop
         public void AttachIsland(IslandWindow island)
         {
             _island = island;
+            _quickSearch = new QuickSearchWindow(this);
+        }
+
+        public void ToggleQuickSearch()
+        {
+            if (_quickSearch == null) _quickSearch = new QuickSearchWindow(this);
+            if (_quickSearch.IsVisible) _quickSearch.Hide();
+            else _quickSearch.OpenSpotlight();
         }
 
         public void SetSmartAutoPause(bool enabled)
@@ -107,6 +118,7 @@ namespace YounisRadioDesktop
             _callMonitorTimer.Stop();
             SystemEvents.SessionSwitch -= SystemEvents_SessionSwitch;
             UnregisterAllHotkeys();
+            _quickSearch?.Close();
             Close();
         }
 
@@ -127,6 +139,7 @@ namespace YounisRadioDesktop
             RegisterHotKey(_hwnd, HK_VOL_DOWN, mods, VK_DOWN);
             RegisterHotKey(_hwnd, HK_NEXT, mods, VK_LEFT);
             RegisterHotKey(_hwnd, HK_PREV, mods, VK_RIGHT);
+            RegisterHotKey(_hwnd, HK_SEARCH, mods, VK_K);
         }
 
         private void UnregisterAllHotkeys()
@@ -139,6 +152,7 @@ namespace YounisRadioDesktop
                 UnregisterHotKey(_hwnd, HK_VOL_DOWN);
                 UnregisterHotKey(_hwnd, HK_NEXT);
                 UnregisterHotKey(_hwnd, HK_PREV);
+                UnregisterHotKey(_hwnd, HK_SEARCH);
                 _hwndSource?.RemoveHook(WndProc);
             }
             catch { }
@@ -154,6 +168,7 @@ namespace YounisRadioDesktop
                 else if (id == HK_VOL_DOWN) { SendHostCommand("volDown"); handled = true; }
                 else if (id == HK_NEXT) { SendHostCommand("next"); handled = true; }
                 else if (id == HK_PREV) { SendHostCommand("prev"); handled = true; }
+                else if (id == HK_SEARCH) { ToggleQuickSearch(); handled = true; }
             }
             return IntPtr.Zero;
         }
@@ -292,7 +307,7 @@ namespace YounisRadioDesktop
             {
                 await Task.Delay(5000);
                 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("YounisRadioDesktop/5.0");
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("YounisRadioDesktop/6.0");
                 var resp = await http.GetAsync("https://api.github.com/repos/ebrahim2/Younis-Radio-Desktop/releases/latest");
                 if (!resp.IsSuccessStatusCode) return;
 
@@ -301,13 +316,27 @@ namespace YounisRadioDesktop
                 var root = doc.RootElement;
                 string tag = root.TryGetProperty("tag_name", out var t) ? (t.GetString() ?? "") : "";
                 string htmlUrl = root.TryGetProperty("html_url", out var u) ? (u.GetString() ?? "") : "";
+                string directExeUrl = "";
+                if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var asset in assets.EnumerateArray())
+                    {
+                        string aname = asset.TryGetProperty("name", out var an) ? (an.GetString() ?? "") : "";
+                        string dl = asset.TryGetProperty("browser_download_url", out var ad) ? (ad.GetString() ?? "") : "";
+                        if (aname.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(dl))
+                        {
+                            directExeUrl = dl;
+                            break;
+                        }
+                    }
+                }
 
                 if (!string.IsNullOrWhiteSpace(tag) &&
                     !string.Equals(tag.Trim(), App.AppVersionTag, StringComparison.OrdinalIgnoreCase) &&
                     string.Compare(tag.Trim(), App.AppVersionTag, StringComparison.OrdinalIgnoreCase) > 0 &&
                     !string.IsNullOrWhiteSpace(htmlUrl))
                 {
-                    Dispatcher.Invoke(() => _island?.NotifyUpdateAvailable(tag.Trim(), htmlUrl));
+                    Dispatcher.Invoke(() => _island?.NotifyUpdateAvailable(tag.Trim(), htmlUrl, directExeUrl));
                 }
             }
             catch { }
@@ -366,6 +395,26 @@ namespace YounisRadioDesktop
                     string pName = pa.TryGetProperty("prayerName", out var pn) ? (pn.GetString() ?? "") : "";
                     string msg = pa.TryGetProperty("message", out var pm) ? (pm.GetString() ?? "") : "";
                     Dispatcher.Invoke(() => _island?.ShowPrayerAlertCard(kind, pName, msg));
+                }
+                else if (msgType == "catalog" && root.TryGetProperty("payload", out var catPayload))
+                {
+                    var items = new List<CatalogStationDto>();
+                    if (catPayload.TryGetProperty("stations", out var stArr) && stArr.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in stArr.EnumerateArray())
+                        {
+                            items.Add(new CatalogStationDto
+                            {
+                                Id = item.TryGetProperty("id", out var iId) ? (iId.GetString() ?? "") : "",
+                                Name = item.TryGetProperty("name", out var iNm) ? (iNm.GetString() ?? "") : "",
+                                Norm = item.TryGetProperty("norm", out var iNo) ? (iNo.GetString() ?? "") : "",
+                                Group = item.TryGetProperty("group", out var iGr) ? (iGr.GetString() ?? "") : "",
+                                Emoji = item.TryGetProperty("emoji", out var iEm) ? (iEm.GetString() ?? "📻") : "📻",
+                                HasSurahs = item.TryGetProperty("hasSurahs", out var iHs) && iHs.GetBoolean()
+                            });
+                        }
+                    }
+                    Dispatcher.Invoke(() => _quickSearch?.SetCatalog(items));
                 }
             }
             catch { }

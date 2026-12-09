@@ -10,7 +10,7 @@ namespace YounisRadioDesktop
 {
     public partial class App : Application
     {
-        public const string AppVersionTag = "v5.0";
+        public const string AppVersionTag = "v6.0";
         private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string RunValueName = "YounisRadioDesktop";
 
@@ -25,7 +25,7 @@ namespace YounisRadioDesktop
         {
             base.OnStartup(e);
 
-            _mutex = new Mutex(true, "Global\\YounisRadioDesktopExeV50", out bool createdNew);
+            _mutex = new Mutex(true, "Global\\YounisRadioDesktopExeV60", out bool createdNew);
             if (!createdNew)
             {
                 Shutdown();
@@ -109,7 +109,7 @@ namespace YounisRadioDesktop
         {
             _trayIcon = new Forms.NotifyIcon
             {
-                Text = "يونس راديو v5.0 — الجزيرة العائمة الشفافة",
+                Text = "يونس راديو v6.0 — الجزيرة العائمة الشفافة",
                 Visible = true
             };
 
@@ -127,6 +127,7 @@ namespace YounisRadioDesktop
             var menu = new Forms.ContextMenuStrip();
             menu.Items.Add("📻 فتح نافذة الراديو الكاملة", null, (_, _) => ShowMainWindow());
             menu.Items.Add("▶ تشغيل / إيقاف (Ctrl+Alt+Space)", null, (_, _) => _mainWindow?.SendHostCommand("toggle"));
+            menu.Items.Add("🔍 البحث السريع الطائر (Ctrl+Alt+K)", null, (_, _) => _mainWindow?.ToggleQuickSearch());
             menu.Items.Add("✨ عرض آية أو دعاء الآن", null, (_, _) => _islandWindow?.ShowSpiritualNow());
             menu.Items.Add("⇄ نقل الجزيرة (يمين / يسار)", null, (_, _) => _islandWindow?.ToggleDockEdge());
 
