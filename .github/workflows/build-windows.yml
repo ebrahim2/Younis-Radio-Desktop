@@ -1,4 +1,4 @@
-name: Build & Release Younis Radio Windows Setup (v6.0)
+name: Build & Release Younis Radio Windows Setup (v7.0)
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'إصدار Release تلقائي (مثلاً v6.0 — اتركه فارغاً للبناء فقط)'
+        description: 'إصدار Release تلقائي (مثلاً v7.0 — اتركه فارغاً للبناء فقط)'
         required: false
         default: ''
 
@@ -42,19 +42,19 @@ jobs:
       - name: Package Portable ZIP Backup
         shell: pwsh
         run: |
-          Compress-Archive -Path ./publish/* -DestinationPath ./Younis-Radio-Windows-v6.0-Portable.zip -Force
+          Compress-Archive -Path ./publish/* -DestinationPath ./Younis-Radio-Windows-v7.0-Portable.zip -Force
 
       - name: Upload Setup Installer Artifact (Recommended)
         uses: actions/upload-artifact@v4
         with:
-          name: Younis-Radio-Setup-v6.0-Installer
-          path: ./installer-out/Younis-Radio-Setup-v6.0.exe
+          name: Younis-Radio-Setup-v7.0-Installer
+          path: ./installer-out/Younis-Radio-Setup-v7.0.exe
 
       - name: Upload Portable ZIP Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Younis-Radio-Windows-v6.0-Portable
-          path: ./Younis-Radio-Windows-v6.0-Portable.zip
+          name: Younis-Radio-Windows-v7.0-Portable
+          path: ./Younis-Radio-Windows-v7.0-Portable.zip
 
       - name: Auto-Publish GitHub Release (for 1-Click Auto-Update)
         if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag != ''
@@ -64,5 +64,5 @@ jobs:
           name: "Younis Radio Desktop ${{ github.event.inputs.release_tag || github.ref_name }}"
           generate_release_notes: true
           files: |
-            ./installer-out/Younis-Radio-Setup-v6.0.exe
-            ./Younis-Radio-Windows-v6.0-Portable.zip
+            ./installer-out/Younis-Radio-Setup-v7.0.exe
+            ./Younis-Radio-Windows-v7.0-Portable.zip
