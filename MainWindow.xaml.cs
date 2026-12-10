@@ -45,6 +45,9 @@ namespace YounisRadioDesktop
 
     public partial class MainWindow : Window
     {
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
 
@@ -83,6 +86,17 @@ namespace YounisRadioDesktop
         public MainWindow()
         {
             InitializeComponent();
+            SourceInitialized += (_, _) =>
+            {
+                try
+                {
+                    IntPtr hwnd = new WindowInteropHelper(this).Handle;
+                    int dark = 1;
+                    DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));
+                    DwmSetWindowAttribute(hwnd, 19, ref dark, sizeof(int));
+                }
+                catch { }
+            };
             Loaded += MainWindow_Loaded;
             SourceInitialized += MainWindow_SourceInitialized;
             Closing += MainWindow_Closing;
@@ -307,7 +321,7 @@ namespace YounisRadioDesktop
             {
                 await Task.Delay(5000);
                 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("YounisRadioDesktop/10.1");
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("YounisRadioDesktop/10.2");
                 var resp = await http.GetAsync("https://api.github.com/repos/ebrahim2/Younis-Radio-Desktop/releases/latest");
                 if (!resp.IsSuccessStatusCode) return;
 
