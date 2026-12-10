@@ -1,14 +1,14 @@
 ﻿[Setup]
 AppId={{8D4F2E91-4B6A-47F2-9C1A-5E3C2D9F5001}
 AppName=Younis Radio Desktop
-AppVersion=10.3
+AppVersion=10.4
 AppPublisher=Younis Radio
 DefaultDirName={localappdata}\Programs\YounisRadioDesktop
 DefaultGroupName=Younis Radio
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=installer-out
-OutputBaseFilename=Younis-Radio-Setup-v10.3
+OutputBaseFilename=Younis-Radio-Setup-v10.4
 SetupIconFile=app.ico
 UninstallDisplayIcon={app}\YounisRadioDesktop.exe
 Compression=lzma2/ultra64
