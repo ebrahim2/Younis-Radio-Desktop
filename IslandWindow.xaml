@@ -1,7 +1,7 @@
 <Window x:Class="YounisRadioDesktop.IslandWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Younis Radio Dynamic Island v10.0"
+        Title="Younis Radio Dynamic Island v10.1"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -193,7 +193,7 @@
       </StackPanel>
     </Border>
 
-    <!-- 2. Expanded Sleek Glass Dynamic Island v10.0 (Crisp Vector Icons — Zero Emoji Clutter!) -->
+    <!-- 2. Expanded Sleek Glass Dynamic Island v10.1 (Crisp Vector Icons — Zero Emoji Clutter!) -->
     <Border x:Name="ExpandedPanel" BorderBrush="#6634D399" BorderThickness="1.2" CornerRadius="24" Padding="15,13" Visibility="Collapsed">
       <Border.Background>
         <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">

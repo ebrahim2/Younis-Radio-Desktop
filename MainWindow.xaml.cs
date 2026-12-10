@@ -307,7 +307,7 @@ namespace YounisRadioDesktop
             {
                 await Task.Delay(5000);
                 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("YounisRadioDesktop/10.0");
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("YounisRadioDesktop/10.1");
                 var resp = await http.GetAsync("https://api.github.com/repos/ebrahim2/Younis-Radio-Desktop/releases/latest");
                 if (!resp.IsSuccessStatusCode) return;
 
