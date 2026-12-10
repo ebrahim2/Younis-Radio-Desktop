@@ -1,15 +1,10 @@
-name: Build & Release Younis Radio Windows Setup (v7.0)
+name: Build & Release Younis Radio Windows Setup (v9.8)
 
 on:
   push:
     branches: [ main, master ]
     tags: [ 'v*' ]
   workflow_dispatch:
-    inputs:
-      release_tag:
-        description: 'إصدار Release تلقائي (مثلاً v7.0 — اتركه فارغاً للبناء فقط)'
-        required: false
-        default: ''
 
 jobs:
   build-windows:
@@ -38,31 +33,32 @@ jobs:
             choco install innosetup -y --no-progress
           }
           & $iscc installer.iss
+          Copy-Item ./installer-out/Younis-Radio-Setup-v9.8.exe ./installer-out/Younis-Radio-Setup.exe -Force
 
       - name: Package Portable ZIP Backup
         shell: pwsh
         run: |
-          Compress-Archive -Path ./publish/* -DestinationPath ./Younis-Radio-Windows-v7.0-Portable.zip -Force
+          Compress-Archive -Path ./publish/* -DestinationPath ./Younis-Radio-Windows-v9.8-Portable.zip -Force
 
       - name: Upload Setup Installer Artifact (Recommended)
         uses: actions/upload-artifact@v4
         with:
-          name: Younis-Radio-Setup-v7.0-Installer
-          path: ./installer-out/Younis-Radio-Setup-v7.0.exe
+          name: Younis-Radio-Setup-v9.8-Installer
+          path: ./installer-out/Younis-Radio-Setup-v9.8.exe
 
       - name: Upload Portable ZIP Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Younis-Radio-Windows-v7.0-Portable
-          path: ./Younis-Radio-Windows-v7.0-Portable.zip
+          name: Younis-Radio-Windows-v9.8-Portable
+          path: ./Younis-Radio-Windows-v9.8-Portable.zip
 
-      - name: Auto-Publish GitHub Release (for 1-Click Auto-Update)
-        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag != ''
+      - name: Auto-Publish GitHub Release (Direct Download Link)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
-          name: "Younis Radio Desktop ${{ github.event.inputs.release_tag || github.ref_name }}"
-          generate_release_notes: true
+          tag_name: v9.8
+          name: "يونس راديو للكمبيوتر v9.8"
+          make_latest: true
           files: |
-            ./installer-out/Younis-Radio-Setup-v7.0.exe
-            ./Younis-Radio-Windows-v7.0-Portable.zip
+            ./installer-out/Younis-Radio-Setup.exe
+            ./installer-out/Younis-Radio-Setup-v9.8.exe
+            ./Younis-Radio-Windows-v9.8-Portable.zip
