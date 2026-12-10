@@ -105,6 +105,8 @@ namespace YounisRadioDesktop
 
         private double _targetLeft = -24;
         private double _targetOpacity = 0.26;
+        private double _targetTop = 120;
+        private DateTime _suppressHoverUntil = DateTime.MinValue;
 
         private readonly DispatcherTimer _animTimer;
         private readonly DispatcherTimer _eqTimer;
@@ -134,6 +136,8 @@ namespace YounisRadioDesktop
             {
                 double dx = _targetLeft - Left;
                 Left = Math.Abs(dx) > 0.7 ? Left + dx * 0.22 : _targetLeft;
+                double dy = _targetTop - Top;
+                Top = Math.Abs(dy) > 0.7 ? Top + dy * 0.22 : _targetTop;
                 double dOp = _targetOpacity - Opacity;
                 Opacity = Math.Abs(dOp) > 0.01 ? Opacity + dOp * 0.18 : _targetOpacity;
             };
@@ -185,6 +189,7 @@ namespace YounisRadioDesktop
 
             MouseEnter += (_, _) =>
             {
+                if (DateTime.UtcNow < _suppressHoverUntil) return;
                 _tuckTimer.Stop();
                 _spHideTimer.Stop();
                 if (_mode == "compact") SetMode("expanded");
@@ -237,7 +242,7 @@ namespace YounisRadioDesktop
             OpacitySlider.Value = Math.Round(_cfg.GhostOpacity * 100);
             OpacityPctTxt.Text = $"{Math.Round(_cfg.GhostOpacity * 100)}%";
             BtnInterval.Content = $"⏱ ذِكر كل {_cfg.IntervalMin} د";
-            BtnSwitchEdge.Content = _cfg.Dock == "right" ? "📌 يمين" : "📌 يسار";
+            BtnSwitchEdge.Content = GetDockLabel(_cfg.Dock);
 
             _syncingChecks = true;
             ChkStartWithWin.IsChecked = App.IsStartWithWindowsEnabled();
@@ -284,8 +289,8 @@ namespace YounisRadioDesktop
             int shownVol = _isMuted ? 0 : _volume;
             VolPctTxt.Text = $"{shownVol}%";
             string geomStr = (_isMuted || shownVol == 0)
-                ? "M16.5,12C16.5,11.03 15.48,8.71 14,7.97V10.18L16.45,12.63C16.48,12.43 16.5,12.22 16.5,12ZM4.27,3L3,4.27L7.73,9H3V15H7L12,20V13.27L16.25,17.53C15.58,18.04 14.83,18.46 14,18.7V20.77C15.38,20.45 16.63,19.82 17.68,18.96L19.73,21L21,19.73L12,10.73L4.27,3ZM12,4L9.91,6.09L12,8.18V4Z"
-                : "M3,9V15H7L12,20V4L7,9H3ZM16.5,12C16.5,11.03 15.48,8.71 14,7.97V16.02C15.48,15.29 16.5,13.77 16.5,12Z";
+                ? "M16.5,12C16.5,11.13 15.48,8.71 14,7.97V10.18L16.45,12.63C16.48,12.43 16.5,12.22 16.5,12ZM4.27,3L3,4.27L7.73,9H3V15H7L12,20V13.27L16.25,17.53C15.58,18.04 14.83,18.46 14,18.7V20.77C15.38,20.45 16.63,19.82 17.68,18.96L19.73,21L21,19.73L12,10.73L4.27,3ZM12,4L9.91,6.09L12,8.18V4Z"
+                : "M3,9V15H7L12,20V4L7,9H3ZM16.5,12C16.5,11.13 15.48,8.71 14,7.97V16.02C15.48,15.29 16.5,13.77 16.5,12Z";
             var volGeom = Geometry.Parse(geomStr);
             if (MuteIconPath != null) MuteIconPath.Data = volGeom;
             if (VolMuteInnerPath != null) VolMuteInnerPath.Data = volGeom;
@@ -449,6 +454,14 @@ namespace YounisRadioDesktop
             _spHideTimer.Start();
         }
 
+        private static string GetDockLabel(string dock) => dock switch
+        {
+            "right" => "📌 يمين",
+            "top" => "📌 أعلى",
+            "bottom" => "📌 أسفل",
+            _ => "📌 يسار"
+        };
+
         private void SetMode(string newMode)
         {
             _mode = newMode;
@@ -457,19 +470,58 @@ namespace YounisRadioDesktop
             ExpandedPanel.Visibility = newMode == "expanded" ? Visibility.Visible : Visibility.Collapsed;
             SpiritualPanel.Visibility = newMode == "spiritual" ? Visibility.Visible : Visibility.Collapsed;
 
+            bool isHorizEdge = _cfg.Dock == "top" || _cfg.Dock == "bottom";
+
             if (newMode == "compact")
             {
-                Width = 60; Height = 134;
                 _targetOpacity = _cfg.GhostOpacity;
-                if (_cfg.Dock == "right")
+                if (isHorizEdge)
                 {
-                    _targetLeft = wa.Right - 32;
-                    CompactPill.CornerRadius = new CornerRadius(18, 0, 0, 18);
+                    Width = 232; Height = 46;
+                    CompactStack.Orientation = Orientation.Horizontal;
+                    CompactEqStack.Margin = new Thickness(8, 0, 0, 0);
+                    CompactEqStack.VerticalAlignment = VerticalAlignment.Center;
+                    CompactClock.Margin = new Thickness(8, 0, 0, 0);
+                    CompactClock.VerticalAlignment = VerticalAlignment.Center;
+                    CompactPrayerTxt.Margin = new Thickness(8, 0, 0, 0);
+                    CompactPrayerTxt.VerticalAlignment = VerticalAlignment.Center;
+                    CompactPrayerTxt.MaxWidth = 84;
+                    CompactPill.Padding = new Thickness(12, 4, 12, 4);
+                    _targetLeft = wa.Left + (wa.Width - Width) / 2;
+                    if (_cfg.Dock == "top")
+                    {
+                        _targetTop = wa.Top;
+                        CompactPill.CornerRadius = new CornerRadius(0, 0, 20, 20);
+                    }
+                    else
+                    {
+                        _targetTop = wa.Bottom - Height;
+                        CompactPill.CornerRadius = new CornerRadius(20, 20, 0, 0);
+                    }
                 }
                 else
                 {
-                    _targetLeft = wa.Left - 26;
-                    CompactPill.CornerRadius = new CornerRadius(0, 18, 18, 0);
+                    Width = 60; Height = 134;
+                    CompactStack.Orientation = Orientation.Vertical;
+                    CompactEqStack.Margin = new Thickness(0, 7, 0, 0);
+                    CompactEqStack.VerticalAlignment = VerticalAlignment.Bottom;
+                    CompactClock.Margin = new Thickness(0, 5, 0, 0);
+                    CompactClock.VerticalAlignment = VerticalAlignment.Center;
+                    CompactPrayerTxt.Margin = new Thickness(0, 2, 0, 0);
+                    CompactPrayerTxt.MaxWidth = 50;
+                    CompactPill.Padding = new Thickness(5, 9, 5, 9);
+                    double topPos = wa.Top + (wa.Height - Height) * _cfg.TopRatio;
+                    _targetTop = Math.Max(wa.Top + 10, Math.Min(wa.Bottom - Height - 10, topPos));
+                    if (_cfg.Dock == "right")
+                    {
+                        _targetLeft = wa.Right - 32;
+                        CompactPill.CornerRadius = new CornerRadius(18, 0, 0, 18);
+                    }
+                    else
+                    {
+                        _targetLeft = wa.Left - 26;
+                        CompactPill.CornerRadius = new CornerRadius(0, 18, 18, 0);
+                    }
                 }
             }
             else if (newMode == "expanded")
@@ -485,17 +537,34 @@ namespace YounisRadioDesktop
                     _ => baseH
                 };
                 _targetOpacity = 0.98;
-                _targetLeft = _cfg.Dock == "right" ? wa.Right - Width - 10 : wa.Left + 10;
+                if (isHorizEdge)
+                {
+                    _targetLeft = wa.Left + (wa.Width - Width) / 2;
+                    _targetTop = _cfg.Dock == "top" ? wa.Top + 10 : wa.Bottom - Height - 10;
+                }
+                else
+                {
+                    _targetLeft = _cfg.Dock == "right" ? wa.Right - Width - 10 : wa.Left + 10;
+                    double topPos = wa.Top + (wa.Height - Height) * _cfg.TopRatio;
+                    _targetTop = Math.Max(wa.Top + 10, Math.Min(wa.Bottom - Height - 10, topPos));
+                }
             }
             else
             {
                 Width = 402; Height = 218;
                 _targetOpacity = 0.98;
-                _targetLeft = _cfg.Dock == "right" ? wa.Right - Width - 10 : wa.Left + 10;
+                if (isHorizEdge)
+                {
+                    _targetLeft = wa.Left + (wa.Width - Width) / 2;
+                    _targetTop = _cfg.Dock == "top" ? wa.Top + 10 : wa.Bottom - Height - 10;
+                }
+                else
+                {
+                    _targetLeft = _cfg.Dock == "right" ? wa.Right - Width - 10 : wa.Left + 10;
+                    double topPos = wa.Top + (wa.Height - Height) * _cfg.TopRatio;
+                    _targetTop = Math.Max(wa.Top + 10, Math.Min(wa.Bottom - Height - 10, topPos));
+                }
             }
-
-            double topPos = wa.Top + (wa.Height - Height) * _cfg.TopRatio;
-            Top = Math.Max(wa.Top + 10, Math.Min(wa.Bottom - Height - 10, topPos));
         }
 
         private void IslandWindow_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -506,9 +575,16 @@ namespace YounisRadioDesktop
                 {
                     DragMove();
                     var wa = SystemParameters.WorkArea;
-                    _cfg.TopRatio = Math.Max(0.02, Math.Min(0.92, (Top - wa.Top) / Math.Max(1, wa.Height - Height)));
-                    _cfg.Dock = (Left + Width / 2) > (wa.Left + wa.Width / 2) ? "right" : "left";
-                    BtnSwitchEdge.Content = _cfg.Dock == "right" ? "📌 يمين" : "📌 يسار";
+                    double distTop = Math.Abs(Top - wa.Top);
+                    double distBottom = Math.Abs((Top + Height) - wa.Bottom);
+                    if (distTop < 80) _cfg.Dock = "top";
+                    else if (distBottom < 80) _cfg.Dock = "bottom";
+                    else
+                    {
+                        _cfg.TopRatio = Math.Max(0.02, Math.Min(0.92, (Top - wa.Top) / Math.Max(1, wa.Height - Height)));
+                        _cfg.Dock = (Left + Width / 2) > (wa.Left + wa.Width / 2) ? "right" : "left";
+                    }
+                    BtnSwitchEdge.Content = GetDockLabel(_cfg.Dock);
                     SaveCfg();
                     SetMode(_mode);
                 }
@@ -520,10 +596,75 @@ namespace YounisRadioDesktop
 
         public void ToggleDockEdge()
         {
-            _cfg.Dock = _cfg.Dock == "left" ? "right" : "left";
-            BtnSwitchEdge.Content = _cfg.Dock == "right" ? "📌 يمين" : "📌 يسار";
+            _cfg.Dock = _cfg.Dock switch
+            {
+                "left" => "right",
+                "right" => "top",
+                "top" => "bottom",
+                _ => "left"
+            };
+            BtnSwitchEdge.Content = GetDockLabel(_cfg.Dock);
             SaveCfg();
             SetMode(_mode);
+        }
+
+        private static Color ParseHexColor(string hex, string fallbackHex)
+        {
+            try { return (Color)ColorConverter.ConvertFromString(hex); }
+            catch { return (Color)ColorConverter.ConvertFromString(fallbackHex); }
+        }
+
+        public void ApplyThemePalette(string bgHex, string cardHex, string accentHex, string goldHex, string textHex, string mutedHex, bool isLight)
+        {
+            try
+            {
+                var bgC = ParseHexColor(bgHex, isLight ? "#F1F5F9" : "#051A18");
+                var cardC = ParseHexColor(cardHex, isLight ? "#FFFFFF" : "#092926");
+                var accC = ParseHexColor(accentHex, "#10B981");
+                var goldC = ParseHexColor(goldHex, "#F59E0B");
+                var txtC = ParseHexColor(textHex, isLight ? "#0F172A" : "#FFFFFF");
+                var mutC = ParseHexColor(mutedHex, isLight ? "#475569" : "#94A3B8");
+
+                var bgAlpha1 = Color.FromArgb(240, bgC.R, bgC.G, bgC.B);
+                var bgAlpha2 = Color.FromArgb(234, cardC.R, cardC.G, cardC.B);
+                var panelGrad = new LinearGradientBrush(bgAlpha1, bgAlpha2, new Point(0, 0), new Point(1, 1));
+                var borderBrush = new SolidColorBrush(Color.FromArgb(145, accC.R, accC.G, accC.B));
+                var goldBorder = new SolidColorBrush(Color.FromArgb(175, goldC.R, goldC.G, goldC.B));
+                var drawerBg = new SolidColorBrush(Color.FromArgb(210, bgC.R, bgC.G, bgC.B));
+
+                CompactPill.Background = panelGrad;
+                CompactPill.BorderBrush = borderBrush;
+                ExpandedPanel.Background = panelGrad;
+                ExpandedPanel.BorderBrush = borderBrush;
+                SpiritualPanel.Background = panelGrad;
+                SpiritualPanel.BorderBrush = goldBorder;
+
+                FavoritesDrawer.Background = drawerBg; FavoritesDrawer.BorderBrush = borderBrush;
+                VolumeDrawer.Background = drawerBg; VolumeDrawer.BorderBrush = borderBrush;
+                TasbihDrawer.Background = drawerBg; TasbihDrawer.BorderBrush = goldBorder;
+                SettingsDrawer.Background = drawerBg; SettingsDrawer.BorderBrush = borderBrush;
+
+                var accBrush = new SolidColorBrush(accC);
+                var goldBrush = new SolidColorBrush(goldC);
+                var txtBrush = new SolidColorBrush(txtC);
+                var mutBrush = new SolidColorBrush(mutC);
+
+                EqBar1.Background = accBrush; EqBar2.Background = goldBrush;
+                EqBar3.Background = accBrush; EqBar4.Background = goldBrush;
+
+                StationNameTxt.Foreground = txtBrush;
+                StatusTxt.Foreground = mutBrush;
+                CompactClock.Foreground = txtBrush;
+                CompactPrayerTxt.Foreground = goldBrush;
+                FooterPrayerTxt.Foreground = goldBrush;
+                SpBodyTxt.Foreground = txtBrush;
+                SpTagTxt.Foreground = goldBrush;
+                SpRefTxt.Foreground = mutBrush;
+                VolPctTxt.Foreground = accBrush;
+                OpacityPctTxt.Foreground = accBrush;
+                StatsLineTxt.Foreground = accBrush;
+            }
+            catch { }
         }
 
         private void ShowSpiritualCard(bool force)
@@ -564,7 +705,7 @@ namespace YounisRadioDesktop
         private void BtnSleepQuick_Click(object sender, RoutedEventArgs e) => _main.SendHostCommand("cycleSleep");
         private void BtnRecordQuick_Click(object sender, RoutedEventArgs e) => _main.SendHostCommand("toggleRecord");
 
-        private void BtnTuckNow_Click(object sender, RoutedEventArgs e) { SetDrawer("none", false); SetMode("compact"); }
+        private void BtnTuckNow_Click(object sender, RoutedEventArgs e) { _suppressHoverUntil = DateTime.UtcNow.AddMilliseconds(1800); SetDrawer("none", false); SetMode("compact"); Opacity = _cfg.GhostOpacity; }
         private void BtnPlay_Click(object sender, RoutedEventArgs e) => _main.SendHostCommand("toggle");
         private void BtnPrev_Click(object sender, RoutedEventArgs e) => _main.SendHostCommand("prev");
         private void BtnNext_Click(object sender, RoutedEventArgs e) => _main.SendHostCommand("next");
@@ -583,7 +724,7 @@ namespace YounisRadioDesktop
                 {
                     string tempExe = Path.Combine(Path.GetTempPath(), "Younis-Radio-Setup-Update.exe");
                     using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(4) };
-                    http.DefaultRequestHeaders.UserAgent.ParseAdd("YounisRadioDesktop/11.0");
+                    http.DefaultRequestHeaders.UserAgent.ParseAdd("YounisRadioDesktop/11.1");
                     byte[] bytes = await http.GetByteArrayAsync(_updateDirectExeUrl);
                     await File.WriteAllBytesAsync(tempExe, bytes);
                     Process.Start(new ProcessStartInfo(tempExe) { Arguments = "/SILENT", UseShellExecute = true });
@@ -681,8 +822,10 @@ namespace YounisRadioDesktop
                 UpdateStatsLabel();
                 SaveCfg();
             }
+            _suppressHoverUntil = DateTime.UtcNow.AddMilliseconds(1800);
             _spHideTimer.Stop();
             SetMode("compact");
+            Opacity = _cfg.GhostOpacity;
         }
         private void BtnSpNext_Click(object sender, RoutedEventArgs e) => ShowSpiritualCard(true);
         private void BtnSpCopy_Click(object sender, RoutedEventArgs e)
@@ -692,6 +835,6 @@ namespace YounisRadioDesktop
                 try { Clipboard.SetText($"{_currentSp.text} [{_currentSp.@ref}]"); } catch { }
             }
         }
-        private void BtnSpClose_Click(object sender, RoutedEventArgs e) { _spHideTimer.Stop(); SetMode("compact"); }
+        private void BtnSpClose_Click(object sender, RoutedEventArgs e) { _suppressHoverUntil = DateTime.UtcNow.AddMilliseconds(1800); _spHideTimer.Stop(); SetMode("compact"); Opacity = _cfg.GhostOpacity; }
     }
 }

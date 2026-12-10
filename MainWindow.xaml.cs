@@ -321,7 +321,7 @@ namespace YounisRadioDesktop
             {
                 await Task.Delay(5000);
                 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("YounisRadioDesktop/11.0");
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("YounisRadioDesktop/11.1");
                 var resp = await http.GetAsync("https://api.github.com/repos/ebrahim2/Younis-Radio-Desktop/releases/latest");
                 if (!resp.IsSuccessStatusCode) return;
 
@@ -410,6 +410,17 @@ namespace YounisRadioDesktop
                     string pName = pa.TryGetProperty("prayerName", out var pn) ? (pn.GetString() ?? "") : "";
                     string msg = pa.TryGetProperty("message", out var pm) ? (pm.GetString() ?? "") : "";
                     Dispatcher.Invoke(() => _island?.ShowPrayerAlertCard(kind, pName, msg));
+                }
+                else if (msgType == "themeUpdate" && root.TryGetProperty("payload", out var th))
+                {
+                    string bg = th.TryGetProperty("bg", out var v1) ? (v1.GetString() ?? "#051A18") : "#051A18";
+                    string card = th.TryGetProperty("card", out var v2) ? (v2.GetString() ?? "#092926") : "#092926";
+                    string acc = th.TryGetProperty("accent", out var v3) ? (v3.GetString() ?? "#10B981") : "#10B981";
+                    string gld = th.TryGetProperty("gold", out var v4) ? (v4.GetString() ?? "#F59E0B") : "#F59E0B";
+                    string txt = th.TryGetProperty("text", out var v5) ? (v5.GetString() ?? "#FFFFFF") : "#FFFFFF";
+                    string mut = th.TryGetProperty("muted", out var v6) ? (v6.GetString() ?? "#94A3B8") : "#94A3B8";
+                    bool isL = th.TryGetProperty("isLight", out var v7) && v7.GetBoolean();
+                    Dispatcher.Invoke(() => _island?.ApplyThemePalette(bg, card, acc, gld, txt, mut, isL));
                 }
                 else if (msgType == "catalog" && root.TryGetProperty("payload", out var catPayload))
                 {
