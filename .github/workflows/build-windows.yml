@@ -1,4 +1,4 @@
-name: Build & Release Younis Radio Windows Setup (v10.4)
+name: Build & Release Younis Radio Windows Setup (v11.0)
 
 on:
   push:
@@ -33,32 +33,32 @@ jobs:
             choco install innosetup -y --no-progress
           }
           & $iscc installer.iss
-          Copy-Item ./installer-out/Younis-Radio-Setup-v10.4.exe ./installer-out/Younis-Radio-Setup.exe -Force
+          Copy-Item ./installer-out/Younis-Radio-Setup-v11.0.exe ./installer-out/Younis-Radio-Setup.exe -Force
 
       - name: Package Portable ZIP Backup
         shell: pwsh
         run: |
-          Compress-Archive -Path ./publish/* -DestinationPath ./Younis-Radio-Windows-v10.4-Portable.zip -Force
+          Compress-Archive -Path ./publish/* -DestinationPath ./Younis-Radio-Windows-v11.0-Portable.zip -Force
 
       - name: Upload Setup Installer Artifact (Recommended)
         uses: actions/upload-artifact@v4
         with:
-          name: Younis-Radio-Setup-v10.4-Installer
-          path: ./installer-out/Younis-Radio-Setup-v10.4.exe
+          name: Younis-Radio-Setup-v11.0-Installer
+          path: ./installer-out/Younis-Radio-Setup-v11.0.exe
 
       - name: Upload Portable ZIP Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Younis-Radio-Windows-v10.4-Portable
-          path: ./Younis-Radio-Windows-v10.4-Portable.zip
+          name: Younis-Radio-Windows-v11.0-Portable
+          path: ./Younis-Radio-Windows-v11.0-Portable.zip
 
       - name: Auto-Publish GitHub Release (Direct Download Link)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v10.4
-          name: "يونس راديو للكمبيوتر v10.4"
+          tag_name: v11.0
+          name: "يونس راديو للكمبيوتر v11.0"
           make_latest: true
           files: |
             ./installer-out/Younis-Radio-Setup.exe
-            ./installer-out/Younis-Radio-Setup-v10.4.exe
-            ./Younis-Radio-Windows-v10.4-Portable.zip
+            ./installer-out/Younis-Radio-Setup-v11.0.exe
+            ./Younis-Radio-Windows-v11.0-Portable.zip
