@@ -1,23 +1,17 @@
-const CACHE_NAME = 'younis-radio-v7.0';
+const CACHE_NAME = 'younis-radio-v9.8';
 const OFFLINE_AUDIO_CACHE = 'younis-offline-surahs-v4';
 const APP_SHELL = [
   './',
   './index.html',
-  './style.css',
-  './v7-themes.css',
-  './stations.js',
-  './app.js',
-  './v4-features.js',
-  './dynamic-island.js',
-  './v5-upgrade.js',
-  './v6-spiritual.js',
-  './v7-ultimate.js',
+  './app.bundle.css',
+  './app.bundle.js',
   './manifest.json',
   './icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-512-maskable.png',
-  './icons/apple-touch-icon.png'
+  './icons/apple-touch-icon.png',
+  './icons/logo-branded.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -43,7 +37,6 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // Serve downloaded offline surahs from Cache API seamlessly
   if (url.hostname.includes('mp3quran.net') && url.pathname.endsWith('.mp3')) {
     event.respondWith(
       caches.open(OFFLINE_AUDIO_CACHE).then((cache) =>
@@ -53,10 +46,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Never intercept other external live radio streams or APIs
   if (url.origin !== self.location.origin) return;
 
-  // Network-First for App Shell so updates on GitHub/Netlify apply immediately
   event.respondWith(
     fetch(req)
       .then((res) => {

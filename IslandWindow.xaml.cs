@@ -580,7 +580,7 @@ namespace YounisRadioDesktop
                 {
                     string tempExe = Path.Combine(Path.GetTempPath(), "Younis-Radio-Setup-Update.exe");
                     using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(4) };
-                    http.DefaultRequestHeaders.UserAgent.ParseAdd("YounisRadioDesktop/7.0");
+                    http.DefaultRequestHeaders.UserAgent.ParseAdd("YounisRadioDesktop/9.8");
                     byte[] bytes = await http.GetByteArrayAsync(_updateDirectExeUrl);
                     await File.WriteAllBytesAsync(tempExe, bytes);
                     Process.Start(new ProcessStartInfo(tempExe) { Arguments = "/SILENT", UseShellExecute = true });
