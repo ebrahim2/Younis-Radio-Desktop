@@ -27,7 +27,7 @@ public partial class MainWindow : Window
         var icoPath = Path.Combine(AppContext.BaseDirectory, "app.ico");
         _trayIcon = new WinForms.NotifyIcon
         {
-            Text = "يونس راديو v14.2",
+            Text = "يونس راديو v14.3",
             Visible = true,
             Icon = File.Exists(icoPath) ? new System.Drawing.Icon(icoPath) : System.Drawing.SystemIcons.Application
         };
@@ -131,7 +131,8 @@ public partial class MainWindow : Window
                 var card = payload.TryGetProperty("card", out var cP) ? cP.GetString() ?? "#0A2623" : "#0A2623";
                 var acc = payload.TryGetProperty("accent", out var aP) ? aP.GetString() ?? "#27D99B" : "#27D99B";
                 var txt = payload.TryGetProperty("text", out var txP) ? txP.GetString() ?? "#FFFFFF" : "#FFFFFF";
-                _island?.ApplyTheme(card, acc, txt);
+                var isLight = payload.TryGetProperty("isLight", out var lP) && lP.ValueKind == JsonValueKind.True;
+                _island?.ApplyTheme(card, acc, txt, isLight);
             }
             else if (type == "prayerAlert")
             {
@@ -160,7 +161,7 @@ public partial class MainWindow : Window
             e.Cancel = true;
             Hide();
             _island?.Show();
-            _trayIcon?.ShowBalloonTip(3000, "يونس راديو v14.2", "التطبيق مستمر في العمل بالخلفية مع الجزيرة العائمة.", WinForms.ToolTipIcon.Info);
+            _trayIcon?.ShowBalloonTip(3000, "يونس راديو v14.3", "التطبيق مستمر في العمل بالخلفية مع الجزيرة العائمة.", WinForms.ToolTipIcon.Info);
         }
     }
 }
