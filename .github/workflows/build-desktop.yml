@@ -1,4 +1,4 @@
-name: Build & Release Windows Desktop (v14.3 + Offline Mushaf & Setup EXE)
+name: Build & Release Windows Desktop (v14.4 + Offline Mushaf & Setup EXE)
 
 on:
   push:
@@ -23,7 +23,7 @@ jobs:
           os.makedirs('wwwroot/data', exist_ok=True)
           os.makedirs('wwwroot/icons', exist_ok=True)
           try:
-            req = urllib.request.Request('https://api.alquran.cloud/v1/quran/quran-uthmani', headers={'User-Agent': 'YounisRadio/14.3'})
+            req = urllib.request.Request('https://api.alquran.cloud/v1/quran/quran-uthmani', headers={'User-Agent': 'YounisRadio/14.4'})
             raw = json.loads(urllib.request.urlopen(req, timeout=30).read().decode('utf-8'))
             slim = {'data': {'surahs': []}}
             for s in raw.get('data', {}).get('surahs', []):
@@ -42,7 +42,7 @@ jobs:
             'https://upload.wikimedia.org/wikipedia/commons/thumb/b/b2/Al-Azhar_Mosque.JPG/1280px-Al-Azhar_Mosque.JPG'
           ]:
             try:
-              req = urllib.request.Request(u, headers={'User-Agent': 'YounisRadio/14.3'})
+              req = urllib.request.Request(u, headers={'User-Agent': 'YounisRadio/14.4'})
               img = urllib.request.urlopen(req, timeout=20).read()
               if len(img) > 15000:
                 with open('wwwroot/icons/bg-azhar.jpg', 'wb') as f: f.write(img)
@@ -62,7 +62,7 @@ jobs:
 
       - name: Package Portable ZIP
         shell: pwsh
-        run: Compress-Archive -Path publish\* -DestinationPath Younis-Radio-Desktop-v14.3-Win64.zip -Force
+        run: Compress-Archive -Path publish\* -DestinationPath Younis-Radio-Desktop-v14.4-Win64.zip -Force
 
       - name: Build Inno Setup Installer (Explicit ISCC Path)
         shell: pwsh
@@ -77,25 +77,25 @@ jobs:
             }
           }
           & $iscc installer.iss
-          if (Test-Path dist\Younis-Radio-Setup-v14.3.exe) {
-            Copy-Item dist\Younis-Radio-Setup-v14.3.exe Younis-Radio-Setup.exe -Force
+          if (Test-Path dist\Younis-Radio-Setup-v14.4.exe) {
+            Copy-Item dist\Younis-Radio-Setup-v14.4.exe Younis-Radio-Setup.exe -Force
           }
 
       - name: Upload Desktop Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Younis-Radio-Desktop-v14.3-Win64
+          name: Younis-Radio-Desktop-v14.4-Win64
           path: |
-            Younis-Radio-Desktop-v14.3-Win64.zip
+            Younis-Radio-Desktop-v14.4-Win64.zip
             Younis-Radio-Setup.exe
 
-      - name: Publish GitHub Release (v14.3)
+      - name: Publish GitHub Release (v14.4)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v14.3
-          name: "يونس راديو للكمبيوتر v14.3"
-          body: "إصدار يونس راديو v14.3 لويندوز — الهوية المضيئة الجديدة، رئيسية في شاشة واحدة، المصحف العثماني الكامل أوفلاين، الجزيرة العائمة المتوافقة مع الثيمات الداكنة والفاتحة، وإصلاحات وضع المكتب والسيارة والتلفزيون."
+          tag_name: v14.4
+          name: "يونس راديو للكمبيوتر v14.4"
+          body: "إصدار يونس راديو v14.4 لويندوز — الهوية المضيئة الجديدة، رئيسية في شاشة واحدة، المصحف العثماني الكامل أوفلاين، الجزيرة العائمة المتوافقة مع الثيمات الداكنة والفاتحة، وإصلاحات وضع المكتب والسيارة والتلفزيون."
           files: |
             Younis-Radio-Setup.exe
-            Younis-Radio-Desktop-v14.3-Win64.zip
+            Younis-Radio-Desktop-v14.4-Win64.zip
           make_latest: true
