@@ -118,7 +118,7 @@ public partial class IslandWindow : Window
     {
         Dispatcher.Invoke(() =>
         {
-            var safeTitle = string.IsNullOrWhiteSpace(title) ? "يونس راديو v14.3" : title;
+            var safeTitle = string.IsNullOrWhiteSpace(title) ? "يونس راديو v14.4" : title;
             var safeSub = string.IsNullOrWhiteSpace(sub) ? (isPlaying ? "يبث الآن" : "متوقف مؤقتاً") : sub;
 
             TitleText.Text = safeTitle;

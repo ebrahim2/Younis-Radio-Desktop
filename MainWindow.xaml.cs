@@ -28,7 +28,7 @@ public partial class MainWindow : Window
         var icoPath = Path.Combine(AppContext.BaseDirectory, "app.ico");
         _trayIcon = new WinForms.NotifyIcon
         {
-            Text = "يونس راديو v14.3",
+            Text = "يونس راديو v14.4",
             Visible = true,
             Icon = File.Exists(icoPath) ? new System.Drawing.Icon(icoPath) : System.Drawing.SystemIcons.Application
         };
@@ -189,7 +189,7 @@ public partial class MainWindow : Window
             e.Cancel = true;
             Hide();
             _island?.Show();
-            _trayIcon?.ShowBalloonTip(3000, "يونس راديو v14.3", "التطبيق مستمر في العمل بالخلفية مع الجزيرة العائمة.", WinForms.ToolTipIcon.Info);
+            _trayIcon?.ShowBalloonTip(3000, "يونس راديو v14.4", "التطبيق مستمر في العمل بالخلفية مع الجزيرة العائمة.", WinForms.ToolTipIcon.Info);
         }
     }
 }

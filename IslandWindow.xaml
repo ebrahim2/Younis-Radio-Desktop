@@ -89,7 +89,7 @@
 
                 <Ellipse x:Name="LiveDot" Grid.Column="0" Width="9" Height="9" Fill="#38BDF8" VerticalAlignment="Center" Margin="0,0,8,0" />
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
-                    <TextBlock x:Name="CompactTitle" Text="يونس راديو v14.3" Foreground="#F8FAFC" FontFamily="Segoe UI" FontWeight="Bold" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="CompactTitle" Text="يونس راديو v14.4" Foreground="#F8FAFC" FontFamily="Segoe UI" FontWeight="Bold" FontSize="12.5" TextTrimming="CharacterEllipsis" />
                     <TextBlock x:Name="CompactPrayer" Text="🕌 جاهز للتشغيل" Foreground="#38BDF8" FontFamily="Segoe UI" FontSize="10.5" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
 
@@ -140,7 +140,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
-                        <TextBlock x:Name="TitleText" Text="يونس راديو v14.3" Foreground="#F8FAFC" FontFamily="Segoe UI" FontWeight="Bold" FontSize="14" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="TitleText" Text="يونس راديو v14.4" Foreground="#F8FAFC" FontFamily="Segoe UI" FontWeight="Bold" FontSize="14" TextTrimming="CharacterEllipsis" />
                         <TextBlock x:Name="SubText" Text="جاهز للتشغيل" Foreground="#38BDF8" FontFamily="Segoe UI" FontSize="11.5" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
