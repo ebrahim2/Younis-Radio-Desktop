@@ -1,0 +1,57 @@
+name: Build & Release Windows Desktop (v14.1)
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish Self-Contained Windows EXE
+        run: dotnet publish YounisRadioDesktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o publish
+
+      - name: Package Portable ZIP
+        shell: pwsh
+        run: Compress-Archive -Path publish\* -DestinationPath Younis-Radio-Desktop-v14.1-Win64.zip -Force
+
+      - name: Build Inno Setup Installer
+        shell: pwsh
+        run: |
+          if (Get-Command iscc -ErrorAction SilentlyContinue) {
+            iscc installer.iss
+            if (Test-Path dist\Younis-Radio-Setup-v14.1.exe) {
+              Copy-Item dist\Younis-Radio-Setup-v14.1.exe Younis-Radio-Setup.exe -Force
+            }
+          }
+
+      - name: Upload Desktop Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Younis-Radio-Desktop-v14.1-Win64
+          path: |
+            Younis-Radio-Desktop-v14.1-Win64.zip
+            Younis-Radio-Setup.exe
+
+      - name: Publish GitHub Release (v14.1)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v14.1
+          name: "يونس راديو للكمبيوتر v14.1"
+          body: "إصدار يونس راديو v14.1 لويندوز — يتضمن وضع التلفزيون والمجالس، تكرار التحفيظ في المصحف، المواسم المباركة، حصاد الشهر، مزامنة QR، وخفوت النوم الذكي."
+          files: |
+            Younis-Radio-Setup.exe
+            Younis-Radio-Desktop-v14.1-Win64.zip
+          make_latest: true
