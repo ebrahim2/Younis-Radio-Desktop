@@ -20,6 +20,7 @@ public partial class MainWindow : Window
         SetupIsland();
         Loaded += MainWindow_Loaded;
         Closing += MainWindow_Closing;
+        StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) { _island?.Show(); if (_island != null) _island.Topmost = true; } };
     }
 
     private void SetupTrayIcon()
@@ -52,7 +53,7 @@ public partial class MainWindow : Window
     private void SetupIsland()
     {
         _island = new IslandWindow();
-        _island.CommandRequested += cmd => SendHostCommand(cmd);
+        _island.CommandRequested += (cmd, val) => SendHostCommand(cmd, val);
         _island.RestoreRequested += RestoreMainWindow;
     }
 
@@ -119,12 +120,38 @@ public partial class MainWindow : Window
             var type = root.TryGetProperty("type", out var tProp) ? tProp.GetString() : "";
             if (!root.TryGetProperty("payload", out var payload)) return;
 
-            if (type == "state")
+            if (type == "toggleIsland")
+            {
+                ToggleIsland();
+            }
+            else if (type == "state")
             {
                 var name = payload.TryGetProperty("name", out var nP) ? nP.GetString() ?? "" : "";
                 var status = payload.TryGetProperty("status", out var sP) ? sP.GetString() ?? "" : "";
                 var playing = payload.TryGetProperty("isPlaying", out var plP) && plP.GetBoolean();
-                _island?.UpdateState(name, status, playing);
+                var vol = payload.TryGetProperty("volume", out var vP) && vP.TryGetInt32(out var vv) ? vv : 80;
+                var muted = payload.TryGetProperty("muted", out var mP) && mP.ValueKind == JsonValueKind.True;
+                var pName = payload.TryGetProperty("nextPrayerName", out var pnP) ? pnP.GetString() ?? "" : "";
+                var pCd = payload.TryGetProperty("nextPrayerCountdown", out var pcP) ? pcP.GetString() ?? "" : "";
+                var pBadge = !string.IsNullOrWhiteSpace(pName) ? $"🕌 {pName} {pCd}".Trim() : "";
+                var sleepRem = payload.TryGetProperty("sleepRemaining", out var slP) ? slP.GetString() ?? "" : "";
+                var tasbih = payload.TryGetProperty("tasbih", out var tsP) && tsP.TryGetInt32(out var tv) ? tv : 0;
+
+                System.Collections.Generic.List<(string Id, string Name)>? favs = null;
+                if (payload.TryGetProperty("favorites", out var fArr) && fArr.ValueKind == JsonValueKind.Array)
+                {
+                    favs = new System.Collections.Generic.List<(string Id, string Name)>();
+                    int cnt = 0;
+                    foreach (var el in fArr.EnumerateArray())
+                    {
+                        if (cnt++ >= 6) break;
+                        var fid = el.TryGetProperty("id", out var idP) ? idP.GetString() ?? "" : "";
+                        var fnm = el.TryGetProperty("name", out var nmP) ? nmP.GetString() ?? "" : "";
+                        if (!string.IsNullOrWhiteSpace(fid) && !string.IsNullOrWhiteSpace(fnm))
+                            favs.Add((fid, fnm));
+                    }
+                }
+                _island?.UpdateFullState(name, status, playing, vol, muted, pBadge, sleepRem, tasbih, favs);
             }
             else if (type == "themeUpdate")
             {
@@ -138,6 +165,7 @@ public partial class MainWindow : Window
             {
                 var title = payload.TryGetProperty("prayerName", out var pP) ? pP.GetString() ?? "تذكير الصلاة" : "تذكير الصلاة";
                 var msg = payload.TryGetProperty("message", out var mP) ? mP.GetString() ?? "" : "";
+                _island?.ShowAlert($"🕌 {title}", msg);
                 _trayIcon?.ShowBalloonTip(6000, title, msg, WinForms.ToolTipIcon.Info);
             }
         }
