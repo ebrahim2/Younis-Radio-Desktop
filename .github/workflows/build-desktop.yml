@@ -1,4 +1,4 @@
-name: Build & Release Windows Desktop (v14.1)
+name: Build & Release Windows Desktop (v14.2)
 
 on:
   push:
@@ -25,33 +25,33 @@ jobs:
 
       - name: Package Portable ZIP
         shell: pwsh
-        run: Compress-Archive -Path publish\* -DestinationPath Younis-Radio-Desktop-v14.1-Win64.zip -Force
+        run: Compress-Archive -Path publish\* -DestinationPath Younis-Radio-Desktop-v14.2-Win64.zip -Force
 
       - name: Build Inno Setup Installer
         shell: pwsh
         run: |
           if (Get-Command iscc -ErrorAction SilentlyContinue) {
             iscc installer.iss
-            if (Test-Path dist\Younis-Radio-Setup-v14.1.exe) {
-              Copy-Item dist\Younis-Radio-Setup-v14.1.exe Younis-Radio-Setup.exe -Force
+            if (Test-Path dist\Younis-Radio-Setup-v14.2.exe) {
+              Copy-Item dist\Younis-Radio-Setup-v14.2.exe Younis-Radio-Setup.exe -Force
             }
           }
 
       - name: Upload Desktop Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Younis-Radio-Desktop-v14.1-Win64
+          name: Younis-Radio-Desktop-v14.2-Win64
           path: |
-            Younis-Radio-Desktop-v14.1-Win64.zip
+            Younis-Radio-Desktop-v14.2-Win64.zip
             Younis-Radio-Setup.exe
 
-      - name: Publish GitHub Release (v14.1)
+      - name: Publish GitHub Release (v14.2)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v14.1
-          name: "يونس راديو للكمبيوتر v14.1"
-          body: "إصدار يونس راديو v14.1 لويندوز — يتضمن وضع التلفزيون والمجالس، تكرار التحفيظ في المصحف، المواسم المباركة، حصاد الشهر، مزامنة QR، وخفوت النوم الذكي."
+          tag_name: v14.2
+          name: "يونس راديو للكمبيوتر v14.2"
+          body: "إصدار يونس راديو v14.2 لويندوز — يتضمن وضع التلفزيون والمجالس، تكرار التحفيظ في المصحف، المواسم المباركة، حصاد الشهر، مزامنة QR، وخفوت النوم الذكي."
           files: |
             Younis-Radio-Setup.exe
-            Younis-Radio-Desktop-v14.1-Win64.zip
+            Younis-Radio-Desktop-v14.2-Win64.zip
           make_latest: true
