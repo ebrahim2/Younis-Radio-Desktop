@@ -1,4 +1,4 @@
-name: Build & Release Windows Desktop (v14.2)
+name: Build & Release Windows Desktop (v14.3 + Offline Mushaf & Setup EXE)
 
 on:
   push:
@@ -15,6 +15,43 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Bundle Offline Full Uthmani Mushaf (604 Pages) & Al-Azhar Backdrop
+        shell: pwsh
+        run: |
+          python -c @"
+          import json, os, urllib.request
+          os.makedirs('wwwroot/data', exist_ok=True)
+          os.makedirs('wwwroot/icons', exist_ok=True)
+          try:
+            req = urllib.request.Request('https://api.alquran.cloud/v1/quran/quran-uthmani', headers={'User-Agent': 'YounisRadio/14.3'})
+            raw = json.loads(urllib.request.urlopen(req, timeout=30).read().decode('utf-8'))
+            slim = {'data': {'surahs': []}}
+            for s in raw.get('data', {}).get('surahs', []):
+              slim['data']['surahs'].append({
+                'number': s['number'],
+                'name': s['name'],
+                'ayahs': [{'numberInSurah': a['numberInSurah'], 'text': a['text'], 'page': a.get('page', 1), 'juz': a.get('juz', 1)} for a in s.get('ayahs', [])]
+              })
+            with open('wwwroot/data/quran-uthmani.json', 'w', encoding='utf-8') as f:
+              json.dump(slim, f, ensure_ascii=False, separators=(',', ':'))
+            print('Bundled offline Mushaf:', os.path.getsize('wwwroot/data/quran-uthmani.json'))
+          except Exception as e:
+            print('Offline Mushaf fetch skipped:', e)
+          for u in [
+            'https://upload.wikimedia.org/wikipedia/commons/thumb/3/3d/Al_Azhar_Mosque_cairo.jpg/1280px-Al_Azhar_Mosque_cairo.jpg',
+            'https://upload.wikimedia.org/wikipedia/commons/thumb/b/b2/Al-Azhar_Mosque.JPG/1280px-Al-Azhar_Mosque.JPG'
+          ]:
+            try:
+              req = urllib.request.Request(u, headers={'User-Agent': 'YounisRadio/14.3'})
+              img = urllib.request.urlopen(req, timeout=20).read()
+              if len(img) > 15000:
+                with open('wwwroot/icons/bg-azhar.jpg', 'wb') as f: f.write(img)
+                print('Bundled Al-Azhar backdrop:', len(img))
+                break
+            except Exception as e:
+              print('Azhar fetch attempt failed:', e)
+          "@
+
       - name: Setup .NET 8
         uses: actions/setup-dotnet@v4
         with:
@@ -25,33 +62,40 @@ jobs:
 
       - name: Package Portable ZIP
         shell: pwsh
-        run: Compress-Archive -Path publish\* -DestinationPath Younis-Radio-Desktop-v14.2-Win64.zip -Force
+        run: Compress-Archive -Path publish\* -DestinationPath Younis-Radio-Desktop-v14.3-Win64.zip -Force
 
-      - name: Build Inno Setup Installer
+      - name: Build Inno Setup Installer (Explicit ISCC Path)
         shell: pwsh
         run: |
-          if (Get-Command iscc -ErrorAction SilentlyContinue) {
-            iscc installer.iss
-            if (Test-Path dist\Younis-Radio-Setup-v14.2.exe) {
-              Copy-Item dist\Younis-Radio-Setup-v14.2.exe Younis-Radio-Setup.exe -Force
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            $cmd = Get-Command iscc -ErrorAction SilentlyContinue
+            if ($cmd) { $iscc = $cmd.Source }
+            else {
+              choco install innosetup -y --no-progress
+              $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
             }
+          }
+          & $iscc installer.iss
+          if (Test-Path dist\Younis-Radio-Setup-v14.3.exe) {
+            Copy-Item dist\Younis-Radio-Setup-v14.3.exe Younis-Radio-Setup.exe -Force
           }
 
       - name: Upload Desktop Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Younis-Radio-Desktop-v14.2-Win64
+          name: Younis-Radio-Desktop-v14.3-Win64
           path: |
-            Younis-Radio-Desktop-v14.2-Win64.zip
+            Younis-Radio-Desktop-v14.3-Win64.zip
             Younis-Radio-Setup.exe
 
-      - name: Publish GitHub Release (v14.2)
+      - name: Publish GitHub Release (v14.3)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v14.2
-          name: "يونس راديو للكمبيوتر v14.2"
-          body: "إصدار يونس راديو v14.2 لويندوز — يتضمن وضع التلفزيون والمجالس، تكرار التحفيظ في المصحف، المواسم المباركة، حصاد الشهر، مزامنة QR، وخفوت النوم الذكي."
+          tag_name: v14.3
+          name: "يونس راديو للكمبيوتر v14.3"
+          body: "إصدار يونس راديو v14.3 لويندوز — الهوية المضيئة الجديدة، رئيسية في شاشة واحدة، المصحف العثماني الكامل أوفلاين، الجزيرة العائمة المتوافقة مع الثيمات الداكنة والفاتحة، وإصلاحات وضع المكتب والسيارة والتلفزيون."
           files: |
             Younis-Radio-Setup.exe
-            Younis-Radio-Desktop-v14.2-Win64.zip
+            Younis-Radio-Desktop-v14.3-Win64.zip
           make_latest: true
