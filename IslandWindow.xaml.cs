@@ -339,8 +339,7 @@ public partial class IslandWindow : Window
     private void SpRead_Click(object sender, RoutedEventArgs e) => CloseSpiritual();
     private void SpCopy_Click(object sender, RoutedEventArgs e)
     {
-        try { Clipboard.SetText($"{SpText.Text}
-— {SpRef.Text} (يونس راديو)"); } catch { }
+        try { System.Windows.Clipboard.SetText($"{SpText.Text}\n— {SpRef.Text} (يونس راديو)"); } catch { }
         CloseSpiritual();
     }
     private void CloseSpiritual_Click(object sender, RoutedEventArgs e) => CloseSpiritual();
