@@ -25,7 +25,7 @@ public partial class IslandWindow : Window
     {
         Dispatcher.Invoke(() =>
         {
-            TitleText.Text = string.IsNullOrWhiteSpace(title) ? "يونس راديو v14.1" : title;
+            TitleText.Text = string.IsNullOrWhiteSpace(title) ? "يونس راديو v14.2" : title;
             SubText.Text = string.IsNullOrWhiteSpace(sub) ? (isPlaying ? "يبث الآن" : "متوقف مؤقتاً") : sub;
             PlayBtn.Content = isPlaying ? "⏸" : "▶";
         });

@@ -24,7 +24,7 @@
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
                 <TextBlock x:Name="TitleText"
-                           Text="يونس راديو v14.1"
+                           Text="يونس راديو v14.2"
                            Foreground="#FFFFFF"
                            FontFamily="Segoe UI"
                            FontWeight="Bold"
