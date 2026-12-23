@@ -10,9 +10,9 @@
     <AssemblyName>YounisRadioDesktop</AssemblyName>
     <Product>Younis Radio Desktop</Product>
     <Company>Younis Radio</Company>
-    <Version>14.4.0</Version>
-    <FileVersion>14.4.0.0</FileVersion>
-    <AssemblyVersion>14.4.0.0</AssemblyVersion>
+    <Version>14.6.0</Version>
+    <FileVersion>14.6.0.0</FileVersion>
+    <AssemblyVersion>14.6.0.0</AssemblyVersion>
   </PropertyGroup>
 
   <ItemGroup>

@@ -11,7 +11,8 @@
         ResizeMode="NoResize"
         FlowDirection="RightToLeft"
         MouseEnter="Window_MouseEnter"
-        MouseLeave="Window_MouseLeave">
+        MouseLeave="Window_MouseLeave"
+        PreviewMouseWheel="Window_PreviewMouseWheel">
     <Window.Resources>
         <Style x:Key="VecBtn" TargetType="Button">
             <Setter Property="Cursor" Value="Hand" />
@@ -66,20 +67,20 @@
     </Window.Resources>
 
     <Border x:Name="IslandBorder"
-            CornerRadius="26"
-            Background="#EE0D2338"
-            BorderBrush="#B338BDF8"
+            CornerRadius="0,0,26,26"
+            Background="#F505070A"
+            BorderBrush="#55FFFFFF"
             BorderThickness="1.5"
             Padding="14,9"
-            Margin="6"
+            Margin="0"
             MouseLeftButtonDown="IslandBorder_MouseLeftButtonDown">
         <Border.Effect>
-            <DropShadowEffect BlurRadius="22" ShadowDepth="4" Opacity="0.48" Color="#000000" />
+            <DropShadowEffect BlurRadius="20" ShadowDepth="3" Opacity="0.46" Color="#000000" />
         </Border.Effect>
 
         <StackPanel>
-            <!-- 1. COMPACT STEALTH PILL VIEW -->
-            <Grid x:Name="CompactView" Visibility="Visible" MinWidth="230" MaxWidth="340">
+            <!-- 1. COMPACT STEALTH PILL VIEW WITH LIVE ANIMATED EQUALIZER -->
+            <Grid x:Name="CompactView" Visibility="Visible" MinWidth="236" MaxWidth="346">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -87,9 +88,16 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <Ellipse x:Name="LiveDot" Grid.Column="0" Width="9" Height="9" Fill="#38BDF8" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <!-- 4-Bar Animated Equalizer -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Height="16" Margin="0,0,9,0">
+                    <Border x:Name="EqBar1" Width="3" Height="6" CornerRadius="1.5" Background="#38BDF8" VerticalAlignment="Bottom" Margin="1,0" />
+                    <Border x:Name="EqBar2" Width="3" Height="12" CornerRadius="1.5" Background="#38BDF8" VerticalAlignment="Bottom" Margin="1,0" />
+                    <Border x:Name="EqBar3" Width="3" Height="8" CornerRadius="1.5" Background="#38BDF8" VerticalAlignment="Bottom" Margin="1,0" />
+                    <Border x:Name="EqBar4" Width="3" Height="14" CornerRadius="1.5" Background="#38BDF8" VerticalAlignment="Bottom" Margin="1,0" />
+                </StackPanel>
+
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
-                    <TextBlock x:Name="CompactTitle" Text="يونس راديو v14.4" Foreground="#F8FAFC" FontFamily="Segoe UI" FontWeight="Bold" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="CompactTitle" Text="يونس راديو v14.6" Foreground="#F8FAFC" FontFamily="Segoe UI" FontWeight="Bold" FontSize="12.5" TextTrimming="CharacterEllipsis" />
                     <TextBlock x:Name="CompactPrayer" Text="🕌 جاهز للتشغيل" Foreground="#38BDF8" FontFamily="Segoe UI" FontSize="10.5" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
 
@@ -133,19 +141,18 @@
 
             <!-- 4. EXPANDED PRO CONTROL CENTER VIEW -->
             <StackPanel x:Name="ExpandedView" Visibility="Collapsed" Width="364">
-                <!-- Top Header Row -->
                 <Grid Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
-                        <TextBlock x:Name="TitleText" Text="يونس راديو v14.4" Foreground="#F8FAFC" FontFamily="Segoe UI" FontWeight="Bold" FontSize="14" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="TitleText" Text="يونس راديو v14.6" Foreground="#F8FAFC" FontFamily="Segoe UI" FontWeight="Bold" FontSize="14" TextTrimming="CharacterEllipsis" />
                         <TextBlock x:Name="SubText" Text="جاهز للتشغيل" Foreground="#38BDF8" FontFamily="Segoe UI" FontSize="11.5" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="DockBtn" Style="{StaticResource VecBtn}" Width="28" Height="28" Margin="2"
-                                Background="#20FFFFFF" Foreground="#F8FAFC" Content="📌" FontSize="11" Click="CycleDock_Click" ToolTip="تغيير موضع الجزيرة" />
+                                Background="#20FFFFFF" Foreground="#F8FAFC" Content="📌" FontSize="11" Click="CycleDock_Click" ToolTip="تغيير الحافة (أعلى / أسفل / يمين / يسار)" />
                         <Button x:Name="RestoreBtn" Style="{StaticResource VecBtn}" Width="28" Height="28" Margin="2"
                                 Background="#20FFFFFF" Click="RestoreBtn_Click" ToolTip="فتح النافذة الرئيسية">
                             <Path x:Name="RestoreIcon" Data="M 1,9 L 9,1 M 4,1 L 9,1 L 9,6" Stroke="#F8FAFC" StrokeThickness="1.8" Width="11" Height="11" Stretch="Uniform" />
@@ -189,7 +196,7 @@
                     <TextBlock x:Name="VolLabel" Grid.Column="0" Text="الصوت" Foreground="#94A3B8" FontFamily="Segoe UI" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" />
                     <Slider x:Name="VolSlider" Grid.Column="1" Minimum="0" Maximum="100" Value="80" VerticalAlignment="Center"
                             IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="VolSlider_ValueChanged" />
-                    <TextBlock x:Name="VolPctText" Grid.Column="2" Text="80%" Foreground="#38BDF8" FontFamily="Segoe UI" FontWeight="Bold" FontSize="11" VerticalAlignment="Center" Margin="8,0,0,0" Width="32" TextAlignment="Left" />
+                    <TextBlock x:Name="VolPctText" Grid.Column="2" Text="80%" Foreground="#38BDF8" FontFamily="Segoe UI" FontWeight="Bold" FontSize="11" VerticalAlignment="Center" Margin="8,0,0,0" Width="34" TextAlignment="Left" />
                 </Grid>
 
                 <!-- Quick Favorites Switcher -->
@@ -209,6 +216,11 @@
                     <Button x:Name="TasbihToolBtn" Grid.Column="3" Style="{StaticResource ChipBtn}" Content="📿 0" Background="#1FFFFFFF" Foreground="#F8FAFC" BorderBrush="#30FFFFFF" Click="TasbihBtn_Click" />
                 </Grid>
             </StackPanel>
+
+            <!-- Mac Notch 2px Bottom Progress Bar (Volume / Prayer / Sleep indicator) -->
+            <Border x:Name="NotchProgressTrack" Height="2" Margin="14,6,14,0" CornerRadius="1" Background="#22FFFFFF" HorizontalAlignment="Stretch">
+                <Border x:Name="NotchProgressFill" Height="2" Width="80" CornerRadius="1" Background="#38BDF8" HorizontalAlignment="Left" />
+            </Border>
         </StackPanel>
     </Border>
 </Window>

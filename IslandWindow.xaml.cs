@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Button = System.Windows.Controls.Button;
 using Clipboard = System.Windows.Clipboard;
@@ -21,18 +22,20 @@ public partial class IslandWindow : Window
     private bool _isExpanded = false;
     private bool _isAlertVisible = false;
     private bool _isSpiritualVisible = false;
+    private bool _isTucked = false;
+    private bool _isPlaying = false;
     private bool _suppressVolEvent = false;
     private int _dockMode = 0; // 0=Top, 1=Bottom, 2=Right, 3=Left
     private int _spIndex = 0;
     private int _tasbihLocal = 0;
-    private string _currentAccentHex = "#38BDF8";
-    private string _currentTextHex = "#F8FAFC";
+    private int _eqTick = 0;
     private bool _currentIsLight = false;
 
     private readonly DispatcherTimer _stealthTimer;
     private readonly DispatcherTimer _alertTimer;
     private readonly DispatcherTimer _spiritualLoopTimer;
     private readonly DispatcherTimer _spiritualHideTimer;
+    private readonly DispatcherTimer _eqAnimTimer;
 
     private static readonly (string Badge, string Ref, string Text)[] SpiritualPool =
     {
@@ -40,7 +43,7 @@ public partial class IslandWindow : Window
         ("🤲 دعاء نبوي", "صحيح مسلم", "اللَّهُمَّ إِنِّي أَسْأَلُكَ الْهُدَى وَالتُّقَى وَالْعَفَافَ وَالْغِنَى"),
         ("✨ ذِكرٌ وثواب", "متفق عليه", "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ"),
         ("📖 آية قرآنية", "سورة الشرح • ٥-٦", "﴿فَإِنَّ مَعَ الْعُسْرِ يُسْرًا ۝ إِنَّ مَعَ الْعُسْرِ يُسْرًا﴾"),
-        ("🤲 دعاء جامعة", "صحيح البخاري", "رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ"),
+        ("🤲 دعاء جامع", "صحيح البخاري", "رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ"),
         ("✨ ذِكرٌ وثواب", "صحيح مسلم", "لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ — كَنْزٌ مِنْ كُنُوزِ الْجَنَّةِ"),
         ("📖 آية قرآنية", "سورة الطلاق • ٣", "﴿وَمَن يَتَوَكَّلْ عَلَى اللَّهِ فَهُوَ حَسْبُهُ﴾"),
         ("🤲 استغفار", "سيد الاستغفار", "أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ الَّذِي لَا إِلَهَ إِلَّا هُوَ الْحَيَّ الْقَيُّومَ وَأَتُوبُ إِلَيْهِ"),
@@ -55,12 +58,12 @@ public partial class IslandWindow : Window
     {
         InitializeComponent();
 
-        _stealthTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4.5) };
+        _stealthTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.2) };
         _stealthTimer.Tick += (_, _) =>
         {
             _stealthTimer.Stop();
             if (!_isExpanded && !_isAlertVisible && !_isSpiritualVisible && !IsMouseOver)
-                Opacity = 0.72;
+                SetTucked(true, animate: true);
         };
 
         _alertTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(7) };
@@ -77,33 +80,118 @@ public partial class IslandWindow : Window
         };
         _spiritualLoopTimer.Start();
 
-        Loaded += (_, _) => PositionByDock();
+        _eqAnimTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(135) };
+        _eqAnimTimer.Tick += (_, _) => AnimateEqualizerBars();
+        _eqAnimTimer.Start();
+
+        Loaded += (_, _) =>
+        {
+            ApplyDockCornerStyle();
+            PositionByDock(tucked: false, animate: false);
+            _stealthTimer.Start();
+        };
+        SizeChanged += (_, _) =>
+        {
+            if (IsLoaded) PositionByDock(tucked: _isTucked, animate: false);
+        };
     }
 
-    private void PositionByDock()
+    private void AnimateEqualizerBars()
+    {
+        if (!IsVisible || CompactView.Visibility != Visibility.Visible) return;
+        if (!_isPlaying)
+        {
+            EqBar1.Height = 4; EqBar2.Height = 6; EqBar3.Height = 4; EqBar4.Height = 5;
+            return;
+        }
+        _eqTick++;
+        EqBar1.Height = 4 + Math.Abs(Math.Sin(_eqTick * 0.72)) * 11;
+        EqBar2.Height = 5 + Math.Abs(Math.Sin(_eqTick * 0.95 + 1.1)) * 11;
+        EqBar3.Height = 4 + Math.Abs(Math.Sin(_eqTick * 0.84 + 2.3)) * 11;
+        EqBar4.Height = 5 + Math.Abs(Math.Sin(_eqTick * 1.12 + 0.6)) * 10;
+    }
+
+    private void ApplyDockCornerStyle()
+    {
+        IslandBorder.CornerRadius = (_dockMode % 4) switch
+        {
+            0 => new CornerRadius(0, 0, 24, 24),   // Top edge flush
+            1 => new CornerRadius(24, 24, 0, 0),   // Bottom edge flush
+            2 => new CornerRadius(24, 0, 0, 24),   // Right edge flush
+            _ => new CornerRadius(0, 24, 24, 0)    // Left edge flush
+        };
+    }
+
+    private void AnimateWindowProp(DependencyProperty prop, double target, int durationMs = 280)
+    {
+        var cur = (double)GetValue(prop);
+        if (double.IsNaN(cur)) { SetValue(prop, target); return; }
+        var anim = new DoubleAnimation
+        {
+            From = cur,
+            To = target,
+            Duration = TimeSpan.FromMilliseconds(durationMs),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.Stop
+        };
+        anim.Completed += (_, _) =>
+        {
+            BeginAnimation(prop, null);
+            SetValue(prop, target);
+        };
+        BeginAnimation(prop, anim);
+    }
+
+    private void SetTucked(bool tuck, bool animate)
+    {
+        _isTucked = tuck;
+        PositionByDock(tuck, animate);
+        double targetOp = tuck ? 0.38 : 1.0;
+        if (animate) AnimateWindowProp(OpacityProperty, targetOp, 260);
+        else { BeginAnimation(OpacityProperty, null); Opacity = targetOp; }
+    }
+
+    private void PositionByDock(bool tucked, bool animate)
     {
         UpdateLayout();
         var area = SystemParameters.WorkArea;
-        var w = ActualWidth > 0 ? ActualWidth : 280;
-        var h = ActualHeight > 0 ? ActualHeight : 66;
+        var w = ActualWidth > 0 ? ActualWidth : 260;
+        var h = ActualHeight > 0 ? ActualHeight : 54;
+        const double lip = 14.0;
+
+        double targetLeft;
+        double targetTop;
         switch (_dockMode % 4)
         {
-            case 0: // Top Center
-                Left = area.Left + (area.Width - w) / 2.0;
-                Top = area.Top + 8;
+            case 0: // Top Center (tucks upward into top edge)
+                targetLeft = area.Left + (area.Width - w) / 2.0;
+                targetTop = tucked ? (area.Top - h + lip) : area.Top;
                 break;
-            case 1: // Bottom Center
-                Left = area.Left + (area.Width - w) / 2.0;
-                Top = area.Bottom - h - 10;
+            case 1: // Bottom Center (tucks downward into bottom edge)
+                targetLeft = area.Left + (area.Width - w) / 2.0;
+                targetTop = tucked ? (area.Bottom - lip) : (area.Bottom - h);
                 break;
-            case 2: // Right Center
-                Left = area.Right - w - 10;
-                Top = area.Top + (area.Height - h) / 2.0;
+            case 2: // Right Center (tucks into right edge)
+                targetLeft = tucked ? (area.Right - lip) : (area.Right - w);
+                targetTop = area.Top + (area.Height - h) / 2.0;
                 break;
-            default: // Left Center
-                Left = area.Left + 10;
-                Top = area.Top + (area.Height - h) / 2.0;
+            default: // Left Center (tucks into left edge)
+                targetLeft = tucked ? (area.Left - w + lip) : area.Left;
+                targetTop = area.Top + (area.Height - h) / 2.0;
                 break;
+        }
+
+        if (animate)
+        {
+            AnimateWindowProp(LeftProperty, targetLeft, 280);
+            AnimateWindowProp(TopProperty, targetTop, 280);
+        }
+        else
+        {
+            BeginAnimation(LeftProperty, null);
+            BeginAnimation(TopProperty, null);
+            Left = targetLeft;
+            Top = targetTop;
         }
     }
 
@@ -113,7 +201,8 @@ public partial class IslandWindow : Window
         AlertView.Visibility = _isAlertVisible ? Visibility.Visible : Visibility.Collapsed;
         SpiritualView.Visibility = (!_isAlertVisible && _isSpiritualVisible) ? Visibility.Visible : Visibility.Collapsed;
         ExpandedView.Visibility = (!_isAlertVisible && !_isSpiritualVisible && _isExpanded) ? Visibility.Visible : Visibility.Collapsed;
-        Opacity = 1.0;
+
+        SetTucked(false, animate: true);
         if (CompactView.Visibility == Visibility.Visible) _stealthTimer.Start();
         else _stealthTimer.Stop();
     }
@@ -123,7 +212,8 @@ public partial class IslandWindow : Window
     {
         Dispatcher.Invoke(() =>
         {
-            var safeTitle = string.IsNullOrWhiteSpace(title) ? "يونس راديو v14.4" : title;
+            _isPlaying = isPlaying;
+            var safeTitle = string.IsNullOrWhiteSpace(title) ? "يونس راديو v14.6" : title;
             var safeSub = string.IsNullOrWhiteSpace(sub) ? (isPlaying ? "يبث الآن" : "متوقف مؤقتاً") : sub;
 
             TitleText.Text = safeTitle;
@@ -134,7 +224,6 @@ public partial class IslandWindow : Window
             var geo = isPlaying ? PauseGeo : PlayGeo;
             PlayIcon.Data = geo;
             CompactPlayIcon.Data = geo;
-            LiveDot.Opacity = isPlaying ? 1.0 : 0.35;
 
             _suppressVolEvent = true;
             VolSlider.Value = Math.Clamp(volume, 0, 100);
@@ -224,10 +313,7 @@ public partial class IslandWindow : Window
         {
             try
             {
-                _currentAccentHex = accentHex;
-                _currentTextHex = textHex;
                 _currentIsLight = isLight;
-
                 var bg = (Color)ColorConverter.ConvertFromString(cardHex);
                 bg.A = 240;
                 var acc = (Color)ColorConverter.ConvertFromString(accentHex);
@@ -240,7 +326,7 @@ public partial class IslandWindow : Window
                 var secBrush = new SolidColorBrush(secBg);
                 var playFgBrush = new SolidColorBrush(playFg);
 
-                IslandBorder.Background = new SolidColorBrush(bg);
+                IslandBorder.Background = new SolidColorBrush(Color.FromArgb(245, 5, 7, 10));
                 IslandBorder.BorderBrush = accBrush;
 
                 TitleText.Foreground = txtBrush;
@@ -251,7 +337,12 @@ public partial class IslandWindow : Window
                 SubText.Foreground = accBrush;
                 CompactPrayer.Foreground = accBrush;
                 VolPctText.Foreground = accBrush;
-                LiveDot.Fill = accBrush;
+
+                EqBar1.Background = accBrush;
+                EqBar2.Background = accBrush;
+                EqBar3.Background = accBrush;
+                EqBar4.Background = accBrush;
+                if (NotchProgressFill != null) NotchProgressFill.Background = accBrush;
 
                 PlayBtn.Background = accBrush;
                 PlayIcon.Fill = playFgBrush;
@@ -280,10 +371,25 @@ public partial class IslandWindow : Window
         });
     }
 
+
+    private void Window_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        var cur = (int)Math.Round(VolSlider.Value);
+        var next = Math.Clamp(cur + (e.Delta > 0 ? 5 : -5), 0, 100);
+        _suppressVolEvent = true;
+        VolSlider.Value = next;
+        VolPctText.Text = $"{next}%";
+        _suppressVolEvent = false;
+        if (NotchProgressFill != null) NotchProgressFill.Width = Math.Max(16, (next / 100.0) * 210);
+        CommandRequested?.Invoke("setVolume", next);
+        e.Handled = true;
+    }
+
     private void Window_MouseEnter(object sender, MouseEventArgs e)
     {
         _stealthTimer.Stop();
-        Opacity = 1.0;
+        if (_isTucked) SetTucked(false, animate: true);
+        else AnimateWindowProp(OpacityProperty, 1.0, 180);
     }
 
     private void Window_MouseLeave(object sender, MouseEventArgs e)
@@ -309,7 +415,8 @@ public partial class IslandWindow : Window
     private void CycleDock_Click(object sender, RoutedEventArgs e)
     {
         _dockMode = (_dockMode + 1) % 4;
-        PositionByDock();
+        ApplyDockCornerStyle();
+        PositionByDock(tucked: false, animate: true);
     }
 
     private void PrevBtn_Click(object sender, RoutedEventArgs e) => CommandRequested?.Invoke("prev", null);
@@ -324,7 +431,7 @@ public partial class IslandWindow : Window
     {
         _tasbihLocal++;
         TasbihToolBtn.Content = $"📿 {_tasbihLocal}";
-        CommandRequested?.Invoke("tasbihInc", null);
+        CommandRequested?.Invoke("tasbih", null);
     }
 
     private void VolSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -332,7 +439,7 @@ public partial class IslandWindow : Window
         if (_suppressVolEvent || VolPctText == null) return;
         var v = (int)Math.Round(e.NewValue);
         VolPctText.Text = $"{v}%";
-        CommandRequested?.Invoke("volume", v);
+        CommandRequested?.Invoke("setVolume", v);
     }
 
     private void ShowZikrNow_Click(object sender, RoutedEventArgs e)
@@ -344,7 +451,7 @@ public partial class IslandWindow : Window
     private void SpRead_Click(object sender, RoutedEventArgs e) => CloseSpiritual();
     private void SpCopy_Click(object sender, RoutedEventArgs e)
     {
-        try { System.Windows.Clipboard.SetText($"{SpText.Text}\n— {SpRef.Text} (يونس راديو)"); } catch { }
+        try { Clipboard.SetText($"{SpText.Text}\n— {SpRef.Text} (يونس راديو)"); } catch { }
         CloseSpiritual();
     }
     private void CloseSpiritual_Click(object sender, RoutedEventArgs e) => CloseSpiritual();
